@@ -160,6 +160,7 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
                 <mark>{msg.content}</mark>
               </h2>
               {answer?.status === 'pending' && <Searching label="Searching your documents…" />}
+              {!answer && <p className="quiet">This question has no saved answer. Ask it again to get one.</p>}
               {answer && (
                 <div className={answer.status === 'error' ? 'error' : undefined}>
                   <MarkdownRenderer text={answer.content} />
@@ -194,10 +195,12 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
             </button>
           )}
         </div>
-        <small className="quiet">
-          Searching {documents.length} {documents.length === 1 ? 'document' : 'documents'}
-          {model && `, answered by ${model}`}
-        </small>
+        {documents.length > 0 && (
+          <small className="quiet">
+            Searching {documents.length} {documents.length === 1 ? 'document' : 'documents'}
+            {model && `, answered by ${model}`}
+          </small>
+        )}
       </form>
     </div>
   )
