@@ -1,35 +1,37 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getStatus } from './api/client.ts'
 import type { StatusDetails } from './api/types.ts'
-import Sidebar from './components/Sidebar.tsx'
-import UploadView from './components/UploadView.tsx'
-import WebImportView from './components/WebImportView.tsx'
+import { useTheme } from './context/ThemeContext.tsx'
 import ChatView from './components/ChatView.tsx'
 import SummarizeView from './components/SummarizeView.tsx'
+import DocumentsView from './components/DocumentsView.tsx'
 
-export type ViewId = 'upload' | 'web' | 'chat' | 'summary'
+type ViewId = 'ask' | 'summarize' | 'documents'
 
-const VIEW_NAMES: Record<ViewId, string> = {
-  upload: 'Upload Files',
-  web: 'Web Import',
-  chat: 'Q&A Chat',
-  summary: 'Summarize',
-}
+const VIEWS: [ViewId, string][] = [
+  ['ask', 'Ask'],
+  ['summarize', 'Summarize'],
+  ['documents', 'Documents'],
+]
 
 const STATUS_POLL_INTERVAL_MS = 30000
 
-function App() {
-  const [activeView, setActiveView] = useState<ViewId>('upload')
+export default function App() {
+  const [view, setView] = useState<ViewId | null>(null)
   const [status, setStatus] = useState<StatusDetails | null>(null)
-  const [statusError, setStatusError] = useState(false)
+  const [offline, setOffline] = useState(false)
+  const { theme, toggleTheme } = useTheme()
 
   const refreshStatus = useCallback(async () => {
     try {
-      const res = await getStatus()
-      setStatus(res.details)
-      setStatusError(false)
+      const { details } = await getStatus()
+      setStatus(details)
+      setOffline(false)
+      // Open on the documents page only when there is nothing to ask about yet.
+      setView((current) => current ?? (details.has_documents ? 'ask' : 'documents'))
     } catch {
-      setStatusError(true)
+      setOffline(true)
+      setView((current) => current ?? 'ask')
     }
   }, [])
 
@@ -39,44 +41,49 @@ function App() {
     return () => clearInterval(interval)
   }, [refreshStatus])
 
-  const hasDocuments = status?.has_documents ?? false
-  const topStatusText = statusError
-    ? 'Connection Error'
-    : hasDocuments
-      ? `Ready · ${status?.model ?? ''}`
-      : 'No Documents'
-  const topStatusColor = statusError ? 'var(--danger)' : hasDocuments ? 'var(--success)' : 'var(--text-light)'
+  const documents = status?.indexed_documents ?? []
+  const openDocuments = () => setView('documents')
 
   return (
-    <div className="app-layout">
-      <Sidebar
-        activeView={activeView}
-        onViewChange={setActiveView}
-        status={status}
-        statusError={statusError}
-        onStatusRefresh={refreshStatus}
-      />
+    <>
+      <header className="topbar">
+        <span className="wordmark">Studyson</span>
+        <nav>
+          {VIEWS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="tab"
+              aria-current={view === id ? 'page' : undefined}
+              onClick={() => setView(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+        <button type="button" className="link theme" onClick={toggleTheme}>
+          {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+        </button>
+      </header>
 
-      <main className="main-content">
-        <div className="topbar">
-          <div className="breadcrumb">
-            <span className="breadcrumb-item">{VIEW_NAMES[activeView]}</span>
-          </div>
-          <div className="topbar-actions">
-            <div className="status-badge">
-              <span className="status-dot" style={{ background: topStatusColor }} />
-              <span>{topStatusText}</span>
-            </div>
-          </div>
-        </div>
+      {offline && (
+        <p className="offline" role="alert">
+          Can’t reach the Studyson server. Check that it is running.
+        </p>
+      )}
 
-        {activeView === 'upload' && <UploadView onIndexed={refreshStatus} />}
-        {activeView === 'web' && <WebImportView onIndexed={refreshStatus} />}
-        {activeView === 'chat' && <ChatView />}
-        {activeView === 'summary' && <SummarizeView />}
+      {/* Views stay mounted, so uploads, answers and summaries survive switching tabs. */}
+      <main>
+        <section hidden={view !== 'ask'}>
+          <ChatView documents={documents} model={status?.model} onAddDocuments={openDocuments} />
+        </section>
+        <section hidden={view !== 'summarize'}>
+          <SummarizeView documents={documents} onAddDocuments={openDocuments} />
+        </section>
+        <section hidden={view !== 'documents'}>
+          <DocumentsView documents={documents} onChange={refreshStatus} />
+        </section>
       </main>
-    </div>
+    </>
   )
 }
-
-export default App

@@ -29,17 +29,18 @@ const SESSION_KEY = 'studyson:session_id'
 
 const SessionContext = createContext<SessionContextValue | undefined>(undefined)
 
+// crypto.randomUUID is missing on plain http, such as a phone on the local network.
+export function makeId(): string {
+  return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
 function getOrCreateSessionId(): string {
   let id = localStorage.getItem(SESSION_KEY)
   if (!id) {
-    id = crypto.randomUUID()
+    id = makeId()
     localStorage.setItem(SESSION_KEY, id)
   }
   return id
-}
-
-function makeMessageId(): string {
-  return crypto.randomUUID ? crypto.randomUUID() : `m_${Date.now()}_${Math.random().toString(36).slice(2)}`
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
@@ -53,7 +54,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const currentId = localStorage.getItem(SESSION_KEY) ?? sessionId
       const res = await getSessionMessages(currentId)
       const hydrated: ChatMessage[] = res.messages.map((m) => ({
-        id: makeMessageId(),
+        id: makeId(),
         role: m.role,
         content: m.content,
         sources: m.sources,
@@ -62,7 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }))
       setMessages(hydrated)
     } catch {
-      // Leave messages as-is on failure; UI surfaces errors via toast at call sites.
+      // Leave messages as-is; the app already shows when the server can't be reached.
     } finally {
       setIsLoadingHistory(false)
     }

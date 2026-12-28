@@ -4,16 +4,13 @@ import './index.css'
 import App from './App.tsx'
 import { ThemeProvider } from './context/ThemeContext.tsx'
 import { SessionProvider } from './context/SessionContext.tsx'
-import { ToastProvider } from './components/shared/Toast.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <ToastProvider>
-        <SessionProvider>
-          <App />
-        </SessionProvider>
-      </ToastProvider>
+      <SessionProvider>
+        <App />
+      </SessionProvider>
     </ThemeProvider>
   </StrictMode>,
 )
