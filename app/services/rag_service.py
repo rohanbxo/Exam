@@ -1,4 +1,7 @@
+import asyncio
 import os
+import random
+from itertools import zip_longest
 from typing import AsyncGenerator, List, Optional, Sequence
 from threading import Lock
 
@@ -8,7 +11,7 @@ from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.llms import ChatMessage
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.query_engine import RetrieverQueryEngine
-from llama_index.core.schema import NodeWithScore
+from llama_index.core.schema import BaseNode, NodeWithScore
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.core.vector_stores.utils import metadata_dict_to_node
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
@@ -42,17 +45,18 @@ def _ensure_llm() -> None:
         _llm_initialized = True
 
 
+def to_source(node: BaseNode, score: Optional[float] = None) -> SourceInfo:
+    return SourceInfo(
+        file_name=node.metadata.get("source", "Unknown"),
+        text=node.get_content()[:300],
+        score=score,
+        page=node.metadata.get("page"),
+        scanned=node.metadata.get("scanned", False),
+    )
+
+
 def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
-    return [
-        SourceInfo(
-            file_name=node.metadata.get("source", "Unknown"),
-            text=node.text[:300],
-            score=node.score,
-            page=node.metadata.get("page"),
-            scanned=node.metadata.get("scanned", False),
-        )
-        for node in nodes
-    ]
+    return [to_source(item.node, item.score) for item in nodes]
 
 
 # Earlier messages of a chat given to the model with each question. Kept short
@@ -209,6 +213,47 @@ class RAGService:
         query_engine = RetrieverQueryEngine.from_args(self.build_retriever(documents=documents))
         response = await query_engine.aquery(question)
         return str(response), _to_sources(response.source_nodes)
+
+    async def sample_passages(
+        self,
+        max_characters: int,
+        min_length: int,
+        topic: str = "",
+        topic_passages: int = 8,
+        documents: Optional[Sequence[str]] = None,
+    ) -> List[BaseNode]:
+        """Passages to write questions from: the best ones on a topic, or a random mix.
+
+        The mix takes from each document in turn, so a long one can't crowd out the rest.
+        """
+        if topic:
+            retriever = self.build_retriever(top_k=topic_passages, documents=documents)
+            nodes = [item.node for item in await retriever.aretrieve(topic)]
+        else:
+            nodes = await asyncio.to_thread(self._mixed_passages, min_length, documents)
+        chosen, length = [], 0
+        for node in nodes:
+            length += len(node.get_content())
+            if chosen and length > max_characters:
+                break
+            chosen.append(node)
+        return chosen
+
+    def _mixed_passages(
+        self, min_length: int, documents: Optional[Sequence[str]]
+    ) -> List[BaseNode]:
+        by_document: dict[str, List[BaseNode]] = {}
+        nodes = self._get_bm25().nodes
+        long_enough = [node for node in nodes if len(node.get_content()) >= min_length]
+        for node in long_enough or nodes:
+            name = node.metadata.get("source")
+            if documents is None or name in documents:
+                by_document.setdefault(name, []).append(node)
+        piles = list(by_document.values())
+        random.shuffle(piles)
+        for pile in piles:
+            random.shuffle(pile)
+        return [node for turn in zip_longest(*piles) for node in turn if node is not None]
 
     async def summarize(
         self, max_length: int = 500, documents: Optional[Sequence[str]] = None

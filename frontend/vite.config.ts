@@ -8,6 +8,8 @@ const PROXY_PATHS = [
   '/stream_query',
   '/query',
   '/summarize',
+  '/quiz',
+  '/flashcards',
   '/reset',
   '/status',
   '/sessions',

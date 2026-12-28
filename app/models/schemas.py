@@ -41,6 +41,35 @@ class SummaryResponse(BaseModel):
     source_documents: List[str]
 
 
+class QuizRequest(BaseModel):
+    count: int = Field(default=5, ge=1, le=10)
+    topic: str = Field(default="", max_length=200)
+    # Names of the documents to use. Leave out for all of them.
+    documents: Optional[List[str]] = Field(default=None, min_length=1)
+
+
+class QuizQuestion(BaseModel):
+    question: str
+    options: List[str]
+    answer: int  # position of the correct option, counted from 0
+    explanation: str
+    source: SourceInfo
+
+
+class QuizResponse(BaseModel):
+    questions: List[QuizQuestion]
+
+
+class Flashcard(BaseModel):
+    front: str
+    back: str
+    source: SourceInfo
+
+
+class FlashcardResponse(BaseModel):
+    cards: List[Flashcard]
+
+
 class StatusResponse(BaseModel):
     status: str
     message: str

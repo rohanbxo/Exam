@@ -153,6 +153,7 @@ button:disabled {
 }
 
 input[type='url'],
+input[type='text'],
 textarea {
   flex: 1;
   width: 100%;
@@ -424,8 +425,9 @@ nav {
 }
 
 .tab:nth-child(1) { --tab: var(--yellow); }
-.tab:nth-child(2) { --tab: var(--pink); }
-.tab:nth-child(3) { --tab: var(--blue); }
+.tab:nth-child(2) { --tab: var(--orange); }
+.tab:nth-child(3) { --tab: var(--pink); }
+.tab:nth-child(4) { --tab: var(--blue); }
 
 .topbar .theme.link {
   color: inherit;
@@ -450,8 +452,9 @@ main {
 }
 
 main:has(> :nth-child(1):not([hidden])) { --accent: var(--yellow); }
-main:has(> :nth-child(2):not([hidden])) { --accent: var(--pink); }
-main:has(> :nth-child(3):not([hidden])) { --accent: var(--blue); }
+main:has(> :nth-child(2):not([hidden])) { --accent: var(--orange); }
+main:has(> :nth-child(3):not([hidden])) { --accent: var(--pink); }
+main:has(> :nth-child(4):not([hidden])) { --accent: var(--blue); }
 
 main > section {
   height: 100%;
@@ -685,6 +688,188 @@ textarea {
   margin-top: 24px;
 }
 
+/* Quiz */
+.setup {
+  display: grid;
+  gap: 24px;
+  max-width: 520px;
+}
+
+.setup fieldset {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.setup fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--quiet);
+  border-radius: 4px;
+  background: var(--paper);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup fieldset label:has(:checked) {
+  border-color: var(--orange);
+  background: var(--orange);
+  color: #16171a;
+}
+
+.setup fieldset input {
+  accent-color: #16171a;
+}
+
+.setup .length {
+  padding: 0;
+  border: 0;
+}
+
+.setup .button {
+  justify-self: start;
+}
+
+.paper {
+  counter-reset: question;
+}
+
+.paper .spread {
+  min-height: 0;
+}
+
+.paper .text {
+  padding-block: 28px;
+}
+
+.paper aside {
+  padding-top: 32px;
+}
+
+.paper article:first-of-type .text {
+  padding-top: 40px;
+}
+
+.paper h2 {
+  font: 600 1.25rem/1.4 var(--serif);
+}
+
+.paper article h2::before {
+  counter-increment: question;
+  content: counter(question) '. ';
+}
+
+.options {
+  margin-top: 12px;
+}
+
+.options label {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  width: fit-content;
+  min-height: 44px;
+  padding: 9px 12px 9px 0;
+  cursor: pointer;
+}
+
+.options input {
+  flex: none;
+  accent-color: var(--ink);
+}
+
+.options .correct span {
+  padding: 0 0.3em;
+  margin-left: -0.3em;
+  border-radius: 0.35em 0.12em 0.3em 0.1em;
+  background: var(--green);
+  color: #16171a;
+}
+
+.options .mistake span {
+  text-decoration: line-through 2px var(--margin);
+}
+
+.options small {
+  flex: none;
+  color: var(--quiet);
+}
+
+.verdict {
+  margin-top: 12px;
+}
+
+.verdict b {
+  color: var(--error);
+}
+
+.verdict.right b {
+  color: inherit;
+}
+
+/* The mark, circled in red pen */
+.score {
+  display: inline-block;
+  padding: 0.1em 0.55em;
+  border: 4px solid var(--margin);
+  border-radius: 48% 52% 55% 45% / 58% 46% 54% 42%;
+  color: var(--margin);
+  transform: rotate(-4deg);
+}
+
+.result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 28px;
+}
+
+.result p {
+  flex: 1 1 260px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 24px;
+}
+
+/* Flashcards: a ruled index card that turns over */
+.card {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 300px;
+  margin-top: 20px;
+  padding: 56px 28px 28px;
+  border-radius: 8px;
+  background:
+    linear-gradient(var(--margin) 0 0) 0 44px / 100% 2px no-repeat,
+    repeating-linear-gradient(#fff 0 31px, #cfe0ee 31px 32px) 0 46px;
+  background-color: #fff;
+  box-shadow: 4px 4px 0 var(--orange), 0 0 0 1px rgb(0 0 0 / 0.14);
+  color: #16171a;
+  font: 600 1.5rem/32px var(--serif);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.card.back {
+  font-weight: 400;
+  font-size: 1.25rem;
+  animation: turn 0.25s ease-out;
+}
+
+@keyframes turn {
+  from { transform: rotateX(80deg); }
+}
+
 /* Documents */
 .documents {
   display: grid;
@@ -893,8 +1078,9 @@ textarea {
   }
 
   .tab {
-    flex: 1;
+    flex: 1 1 auto;
     padding: 0 6px;
+    font-size: 0.9375rem;
   }
 
   main {

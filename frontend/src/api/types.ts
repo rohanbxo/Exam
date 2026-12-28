@@ -75,6 +75,27 @@ export interface SummarizeResponse {
   source_documents: string[]
 }
 
+export interface QuizRequest {
+  count: number
+  topic?: string
+  documents?: string[]
+}
+
+export interface QuizQuestion {
+  question: string
+  options: string[]
+  // Position of the correct option, counted from 0.
+  answer: number
+  explanation: string
+  source: SourceInfo
+}
+
+export interface Flashcard {
+  front: string
+  back: string
+  source: SourceInfo
+}
+
 export interface ResetResponse {
   status: string
   message: string
