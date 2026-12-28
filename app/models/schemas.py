@@ -38,6 +38,12 @@ class DocumentPage(BaseModel):
 class DocumentText(BaseModel):
     pages: List[DocumentPage]
     has_file: bool  # whether the original can be shown as well
+    notes: str  # what the user has written about it
+
+
+class NotesRequest(BaseModel):
+    document: str
+    text: str = Field(..., max_length=100_000)
 
 
 class ExplainRequest(BaseModel):

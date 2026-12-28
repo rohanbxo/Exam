@@ -7,8 +7,9 @@ import Book, { tint } from '../shared/Book.tsx'
 import MarkdownRenderer from '../shared/MarkdownRenderer.tsx'
 import { pageLabel } from '../shared/Passages.tsx'
 import Searching from '../shared/Searching.tsx'
-import ExplainSelection from './ExplainSelection.tsx'
+import SelectionActions from './SelectionActions.tsx'
 import TextPages from './TextPages.tsx'
+import { useNotes } from './useNotes.ts'
 
 // Loaded with the first PDF, because the reader is larger than the rest of the app.
 const PdfPages = lazy(() => import('./PdfPages.tsx'))
@@ -27,7 +28,7 @@ interface ViewerProps {
   onClose: () => void
 }
 
-/** A document on its own sheet, with explanations of what is selected in the margin. */
+/** A document on its own sheet, with explanations and the reader's own notes in the margin. */
 export default function Viewer({ target, documents, onClose }: ViewerProps) {
   const { name, passage } = target
   const dialog = useRef<HTMLDialogElement>(null)
@@ -37,6 +38,9 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
   const [unreadable, setUnreadable] = useState(false)
   const [asText, setAsText] = useState(false)
   const [page, setPage] = useState(target.page)
+  const notes = useNotes(name, content?.notes)
+  const notepad = useRef<HTMLTextAreaElement>(null)
+  const explained = useRef<HTMLDivElement>(null)
   const [explanations, setExplanations] = useState<Explanation[]>([])
 
   useEffect(() => {
@@ -59,6 +63,8 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
     const update = (change: (item: Explanation) => Partial<Explanation>) =>
       setExplanations((prev) => prev.map((item) => (item.id === id ? { ...item, ...change(item) } : item)))
     setExplanations((prev) => [{ id, quote: text, page: onPage, text: '' }, ...prev])
+    explained.current?.scrollIntoView({ block: 'start' })
+    explained.current?.scrollTo({ top: 0 })
     try {
       for await (const event of streamExplanation({ document: name, page: onPage, text }, signal)) {
         if (event.type === 'token') update((item) => ({ text: item.text + event.token }))
@@ -68,6 +74,19 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
     } catch {
       update(() => ({ error: 'The explanation was interrupted. Try again.' }))
     }
+  }
+
+  function quote(text: string, onPage?: number) {
+    const line = `“${text}”${onPage ? ` (${pageLabel(name, onPage).toLowerCase()})` : ''}\n`
+    notes.write(notes.text ? `${notes.text.trimEnd()}\n\n${line}` : line)
+    // Ready to write a thought under it, once the text is in place.
+    requestAnimationFrame(() => {
+      const box = notepad.current
+      if (!box) return
+      box.focus()
+      box.setSelectionRange(box.value.length, box.value.length)
+      box.scrollTop = box.scrollHeight
+    })
   }
 
   const hasOriginal = content !== null && content.has_file && !unreadable
@@ -90,7 +109,7 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
         </button>
       </header>
 
-      <ExplainSelection onExplain={explain}>
+      <SelectionActions onExplain={explain} onQuote={quote}>
         {error && (
           <p className="error opening" role="alert">
             {error}
@@ -122,29 +141,56 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
             />
           </Suspense>
         )}
-      </ExplainSelection>
+      </SelectionActions>
 
-      <aside aria-live="polite">
-        {explanations.length === 0 && (
-          <div className="hint">
-            <h3>Stuck on something?</h3>
-            <p>Select the confusing part, then choose “Explain this”. The explanation appears here.</p>
-            {scanned && showOriginal && <p>To select from a scanned page, show it as text first.</p>}
+      <aside>
+        <div className="explained" aria-live="polite" ref={explained}>
+          {explanations.length === 0 && (
+            <div className="hint">
+              <h3>Stuck on something?</h3>
+              <p>Select the confusing part, then choose “Explain this”. The explanation appears here.</p>
+              {scanned && showOriginal && <p>To select from a scanned page, show it as text first.</p>}
+            </div>
+          )}
+          {explanations.map(({ id, quote, page: onPage, text, error: problem }) => (
+            <article key={id}>
+              <blockquote>{quote}</blockquote>
+              {onPage && (
+                <p className="where">
+                  <b>{pageLabel(name, onPage)}</b>
+                </p>
+              )}
+              {!text && !problem && <Searching label="Working it out…" />}
+              {text && <MarkdownRenderer text={text} />}
+              {problem && <p className="error">{problem}</p>}
+            </article>
+          ))}
+        </div>
+        {content && (
+          <div className="notepad">
+            <div className="row">
+              <label htmlFor="notes">Your notes</label>
+              {notes.status === 'failed' ? (
+                <span className="error" role="alert">
+                  Not saved.{' '}
+                  <button type="button" className="link" onClick={notes.saveNow}>
+                    Try again
+                  </button>
+                </span>
+              ) : (
+                notes.text && <small className="quiet">{notes.status === 'saved' ? 'Saved' : 'Saving…'}</small>
+              )}
+            </div>
+            <textarea
+              id="notes"
+              ref={notepad}
+              maxLength={100_000}
+              placeholder="Write your own points here"
+              value={notes.text}
+              onChange={(e) => notes.write(e.target.value)}
+            />
           </div>
         )}
-        {explanations.map(({ id, quote, page: onPage, text, error: problem }) => (
-          <article key={id}>
-            <blockquote>{quote}</blockquote>
-            {onPage && (
-              <p className="where">
-                <b>{pageLabel(name, onPage)}</b>
-              </p>
-            )}
-            {!text && !problem && <Searching label="Working it out…" />}
-            {text && <MarkdownRenderer text={text} />}
-            {problem && <p className="error">{problem}</p>}
-          </article>
-        ))}
       </aside>
     </dialog>
   )
