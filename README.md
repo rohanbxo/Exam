@@ -47,7 +47,7 @@ These commands are for Windows PowerShell.
 Get the code and install it:
 
 ```powershell
-git clone https://github.com/rohanbxo/exam.git inkling
+git clone https://github.com/rohanbxo/inkling.git
 cd inkling
 python -m venv .venv
 .venv\Scripts\Activate.ps1
@@ -79,7 +79,7 @@ The first start downloads the search models, so it takes longer.
 <summary>macOS and Linux commands</summary>
 
 ```bash
-git clone https://github.com/rohanbxo/exam.git inkling
+git clone https://github.com/rohanbxo/inkling.git
 cd inkling
 python3 -m venv .venv
 source .venv/bin/activate
