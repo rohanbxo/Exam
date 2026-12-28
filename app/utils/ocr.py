@@ -5,6 +5,7 @@ The models ship inside the rapidocr package, so nothing is downloaded at run tim
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from statistics import fmean
 from threading import Lock
@@ -60,6 +61,14 @@ def _prepare(image: Image.Image) -> Image.Image:
     return image
 
 
+def _usable_cpus() -> int:
+    # A container may be given fewer cores than the machine has. Left to itself,
+    # onnxruntime starts a thread for every core and slows down a lot.
+    if hasattr(os, "sched_getaffinity"):  # Linux only
+        return len(os.sched_getaffinity(0))
+    return os.cpu_count() or 1
+
+
 def _read(image: Image.Image) -> Tuple[List[Line], float, bool]:
     """Lines found, their mean confidence, and whether the text runs vertically."""
     global _engine
@@ -67,7 +76,12 @@ def _read(image: Image.Image) -> Tuple[List[Line], float, bool]:
         if _engine is None:
             from rapidocr import RapidOCR
 
-            _engine = RapidOCR(params={"Global.log_level": "error"})
+            _engine = RapidOCR(
+                params={
+                    "Global.log_level": "error",
+                    "EngineConfig.onnxruntime.intra_op_num_threads": _usable_cpus(),
+                }
+            )
         # The per-line direction check mistakes a lot of handwriting for
         # upside-down text and flips it, so whole pages are turned instead.
         result = _engine(np.asarray(image)[:, :, ::-1], use_cls=False)

@@ -2,9 +2,9 @@
 
 Ask questions about your own notes, and see the exact passages each answer came from.
 
-You add PDFs, Word files, text, Markdown or web pages. Studyson searches them, answers with
-a language model on [Groq](https://groq.com/), and shows the passages it used beside the
-answer, so you can check it.
+You add PDFs, Word and PowerPoint files, photos of your notes, text or web pages. Studyson
+searches them, answers with a language model on [Groq](https://groq.com/), and shows the
+passages it used beside the answer, so you can check it.
 
 ![A question with its answer, and the passages it used in the margin](docs/images/ask.png)
 
@@ -16,8 +16,11 @@ answer, so you can check it.
 
 ## What it does
 
-- **Answers with its sources.** Each answer lists the passages the model was given, with a
-  relevance score and your question's words highlighted.
+- **Answers with its sources.** Each answer lists the passages the model was given, with its
+  page or slide number, a relevance score and your question's words highlighted.
+- **Scanned and photographed notes.** Pages without text are read with
+  [RapidOCR](https://github.com/RapidAI/RapidOCR), on your own computer. See
+  [how well it reads them](#how-well-it-reads-scans).
 - **Follow-up questions.** A chat remembers what you asked before, and answers appear as they
   are written. You can stop one halfway.
 - **Past chats.** Start a new chat, reopen an old one, or clear or delete it. Chats are saved
@@ -102,8 +105,8 @@ Run the server with `--reload`, and in a second terminal run `npm run dev` insid
 `frontend/`. That page is on <http://localhost:5173>, updates as you edit, and passes API
 calls to the server. `static/` is a build output: change `frontend/` instead.
 
-Run the tests with `python -m pytest tests`. They use stand-ins for the models, so they need
-no network. `GROQ_API_KEY` must be set, but any value works.
+Run the tests with `python -m pytest tests`. They use stand-ins for the language and search
+models, so they need no network. `GROQ_API_KEY` must be set, but any value works.
 
 ## Built with
 
@@ -114,7 +117,7 @@ no network. `GROQ_API_KEY` must be set, but any value works.
 | Search | `BAAI/bge-small-en-v1.5` embeddings in Chroma, plus BM25 keyword search |
 | Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Chats | SQLite |
-| Reading files | PyMuPDF, pypdf, python-docx |
+| Reading files | PyMuPDF, python-docx, python-pptx, RapidOCR |
 | Page | React 19, TypeScript, Vite |
 
 ## How it finds the passages
@@ -170,14 +173,25 @@ Reranking is the slow step. On a 4-core CPU, finding the passages took a median 
 0.86s per question with it and 0.02s without. Lower `RETRIEVAL_CANDIDATES` or set
 `RERANK_ENABLED=false` to trade some accuracy for speed.
 
+## How well it reads scans
+
+| Pages | Words read correctly |
+|---|---|
+| Typed pages, made to look like slightly crooked scans (8 pages) | 98% |
+| Photos of handwriting (40 random pages from the [GNHK](https://github.com/GoodNotes/GNHK-dataset) test set) | 65% |
+
+Handwriting varies a lot: neat notes read far better than that average, and a quarter of the
+photos fell below 55%. Passages from a scan are marked, so you know to check the original.
+Reading a page took 2 to 3 seconds on a 4-core CPU. It can't read Hindi.
+
 ## Good to know
 
 - **No accounts.** Anyone who can open the app sees every document and chat in it, so run it
   for yourself or behind your own login.
 - **Groq's free tier** allows 8,000 tokens a minute. The app tells you when you reach it and
   how long to wait.
-- **Older uploads.** Documents added before the change to 384-token chunks keep their old
-  chunks until you upload them again.
+- **Older uploads.** Documents added before page numbers were introduced don't show any until
+  you upload them again. A file with the same name replaces the earlier one.
 
 ## Settings
 
@@ -190,6 +204,7 @@ Set these in `.env`. Only the key is required.
 | `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Embedding model |
 | `MAX_FILE_SIZE` | `20971520` (20 MB) | Upload size limit |
 | `MAX_SCRAPE_BYTES` | `5242880` (5 MB) | Scrape body cap |
+| `MAX_SCANNED_PAGES` | `100` | Most scanned pages read from one file |
 | `SIMILARITY_TOP_K` | `4` | Chunks given to the LLM |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `384` / `48` | Chunk length and overlap, in tokens |
 | `HYBRID_ENABLED` | `true` | Add BM25 keyword search to dense search |
@@ -203,7 +218,7 @@ Set these in `.env`. Only the key is required.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET`  | `/` | Web UI (React SPA) |
-| `POST` | `/upload` | Upload PDF, DOCX, TXT, or MD |
+| `POST` | `/upload` | Upload a PDF, DOCX, PPTX, TXT, MD, PNG, JPG or WebP file |
 | `POST` | `/scrape_and_index` | Scrape and index a URL |
 | `DELETE` | `/documents/{name}` | Remove one indexed document |
 | `POST` | `/stream_query` | SSE streaming Q&A (per-session chat memory) |
