@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import AsyncGenerator
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -78,14 +77,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 rag_service = RAGService()
 quiz_service = QuizService(rag_service)
 doc_processor = DocumentProcessor()
@@ -111,7 +102,8 @@ async def upload_document(file: UploadFile = File(...)):
         )
 
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = file.filename.replace("/", "_").replace("\\", "_")
+    # On Windows, a colon can point to another drive.
+    safe_name = re.sub(r"[/\\:]", "_", file.filename)
     file_path = settings.upload_dir / safe_name
 
     try:
@@ -495,10 +487,14 @@ async def delete_session(session_id: str):
     return StatusResponse(status="success", message="Session deleted")
 
 
+STATIC_DIR = Path("static")
+
+
 @app.get("/{full_path:path}")
 async def spa_fallback(full_path: str):
-    candidate = Path("static") / full_path
-    if full_path and candidate.is_file():
+    candidate = STATIC_DIR / full_path
+    # The path comes from the address, so it could lead out of the folder.
+    if candidate.is_file() and candidate.resolve().is_relative_to(STATIC_DIR.resolve()):
         return FileResponse(candidate)
     # Without this, browsers can keep showing the old page after an update.
     return FileResponse("static/index.html", headers={"Cache-Control": "no-cache"})
