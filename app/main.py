@@ -28,7 +28,7 @@ from app.models.schemas import (
 )
 from app.services.history_service import HistoryService
 from app.services.rag_service import RAGService
-from app.utils.document_processor import ALLOWED_EXTENSIONS, DocumentProcessor
+from app.utils.document_processor import ALLOWED_EXTENSIONS, DocumentProcessor, ScanLimitError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("studyson")
@@ -98,24 +98,26 @@ async def upload_document(file: UploadFile = File(...)):
             raise HTTPException(status_code=400, detail="File exceeds size limit")
         file_path.write_bytes(content)
 
-        text = await doc_processor.extract_text(file_path)
-        cleaned_text = doc_processor.clean_text(text)
-        if not cleaned_text.strip():
-            raise HTTPException(status_code=400, detail="No extractable text in file")
+        pages = await doc_processor.extract_pages(file_path)
+        if not pages:
+            raise HTTPException(status_code=400, detail="No readable text in this file")
 
-        await asyncio.to_thread(rag_service.add_document, cleaned_text, safe_name)
+        await asyncio.to_thread(rag_service.add_pages, pages, safe_name)
 
         return StatusResponse(
             status="success",
             message=f"Document '{safe_name}' indexed successfully",
             details={
                 "filename": safe_name,
-                "text_length": len(cleaned_text),
+                "text_length": sum(len(page.text) for page in pages),
                 "indexed_documents": rag_service.get_indexed_documents(),
             },
         )
     except HTTPException:
         raise
+    except ScanLimitError as e:
+        file_path.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.exception("Upload failed for %s", file.filename)
         if file_path.exists():

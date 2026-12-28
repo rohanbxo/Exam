@@ -2,18 +2,51 @@ from __future__ import annotations
 
 import asyncio
 import re
+from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
+from typing import Iterator, List, Optional
 
-import fitz
 import httpx
+import pymupdf
 from bs4 import BeautifulSoup
 from docx import Document as DocxDocument
+from PIL import Image
+from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 
 from app.config import settings
+from app.utils.ocr import read_image
 
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".txt", ".md"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"} | IMAGE_EXTENSIONS
+
+# A page or slide with fewer characters than this is checked for text in its
+# pictures. Scanning apps often add a short line of real text to each scan.
+FEW_CHARACTERS = 100
+SCAN_DPI = 200
+SCAN_MAX_PIXELS = 2400
+
+FOOTER_PLACEHOLDERS = {
+    PP_PLACEHOLDER.DATE,
+    PP_PLACEHOLDER.FOOTER,
+    PP_PLACEHOLDER.SLIDE_NUMBER,
+}
 USER_AGENT = "Mozilla/5.0 (compatible; StudysonBot/1.0; +https://github.com/)"
+
+
+class ScanLimitError(ValueError):
+    """Too many scanned pages in one file."""
+
+
+@dataclass
+class Page:
+    """Text from one page or slide. `number` is None where a file has no pages."""
+
+    text: str
+    number: Optional[int] = None
+    scanned: bool = False
 
 
 class DocumentProcessor:
@@ -22,22 +55,68 @@ class DocumentProcessor:
         return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
 
     @staticmethod
-    async def extract_text(file_path: Path) -> str:
+    async def extract_pages(file_path: Path) -> List[Page]:
+        """The file's pages that have text on them, cleaned up."""
+        pages = await asyncio.to_thread(DocumentProcessor._extract, file_path)
+        for page in pages:
+            page.text = DocumentProcessor.clean_text(page.text)
+        return [page for page in pages if page.text]
+
+    @staticmethod
+    def _extract(file_path: Path) -> List[Page]:
         suffix = file_path.suffix.lower()
         if suffix == ".pdf":
-            return await asyncio.to_thread(DocumentProcessor._extract_pdf, file_path)
+            return DocumentProcessor._extract_pdf(file_path)
+        if suffix == ".pptx":
+            return DocumentProcessor._extract_pptx(file_path)
         if suffix == ".docx":
-            return await asyncio.to_thread(DocumentProcessor._extract_docx, file_path)
+            return [Page(DocumentProcessor._extract_docx(file_path))]
         if suffix in {".txt", ".md"}:
-            return await asyncio.to_thread(
-                file_path.read_text, encoding="utf-8", errors="replace"
-            )
+            return [Page(file_path.read_text(encoding="utf-8", errors="replace"))]
+        if suffix in IMAGE_EXTENSIONS:
+            with Image.open(file_path) as image:
+                return [Page(read_image(image), scanned=True)]
         raise ValueError(f"Unsupported file type: {suffix}")
 
     @staticmethod
-    def _extract_pdf(file_path: Path) -> str:
-        with fitz.open(str(file_path)) as doc:
-            return "\n\n".join(page.get_text() for page in doc)
+    def _extract_pdf(file_path: Path) -> List[Page]:
+        with pymupdf.open(str(file_path)) as doc:
+            pages = [Page(page.get_text(), number) for number, page in enumerate(doc, start=1)]
+            scans = [
+                page
+                for page in pages
+                if len(page.text.strip()) < FEW_CHARACTERS and _has_pictures(doc[page.number - 1])
+            ]
+            _check_scan_limit(len(scans))
+            for page in scans:
+                text = read_image(_render(doc[page.number - 1]))
+                if len(text) > len(page.text.strip()):
+                    page.text = text
+                    page.scanned = True
+        return pages
+
+    @staticmethod
+    def _extract_pptx(file_path: Path) -> List[Page]:
+        pages: List[Page] = []
+        scans: List[tuple[Page, List[bytes]]] = []
+        for number, slide in enumerate(Presentation(str(file_path)).slides, start=1):
+            shapes = list(_walk_shapes(slide.shapes))
+            texts = [_shape_text(shape) for shape in shapes]
+            if slide.has_notes_slide and slide.notes_slide.notes_text_frame:
+                texts.append(slide.notes_slide.notes_text_frame.text)
+            page = Page("\n".join(text for text in texts if text.strip()), number)
+            pages.append(page)
+            pictures = [blob for blob in map(_picture_bytes, shapes) if blob]
+            if pictures and len(page.text) < FEW_CHARACTERS:
+                scans.append((page, pictures))
+        _check_scan_limit(sum(len(pictures) for _, pictures in scans))
+        for page, pictures in scans:
+            images = filter(None, map(_open_picture, pictures))
+            text = "\n".join(filter(None, map(read_image, images)))
+            if text:
+                page.text = f"{page.text}\n{text}"
+                page.scanned = True
+        return pages
 
     @staticmethod
     def _extract_docx(file_path: Path) -> str:
@@ -89,3 +168,54 @@ class DocumentProcessor:
         text = re.sub(r"[ \t]+", " ", text)
         lines = (line.strip() for line in text.splitlines())
         return "\n".join(line for line in lines if line)
+
+
+def _check_scan_limit(count: int) -> None:
+    if count > settings.max_scanned_pages:
+        raise ScanLimitError(
+            f"This file has {count} scanned pages. The limit is "
+            f"{settings.max_scanned_pages}, so split it into smaller files."
+        )
+
+
+def _has_pictures(page: pymupdf.Page) -> bool:
+    # Handwriting apps export pen strokes as drawings rather than as an image.
+    return bool(page.get_images() or page.get_drawings())
+
+
+def _render(page: pymupdf.Page) -> Image.Image:
+    zoom = min(SCAN_DPI / 72, SCAN_MAX_PIXELS / max(page.rect.width, page.rect.height))
+    pixels = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), colorspace=pymupdf.csRGB)
+    return Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples)
+
+
+def _walk_shapes(shapes) -> Iterator:
+    for shape in shapes:
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            yield from _walk_shapes(shape.shapes)
+        else:
+            yield shape
+
+
+def _shape_text(shape) -> str:
+    if shape.is_placeholder and shape.placeholder_format.type in FOOTER_PLACEHOLDERS:
+        return ""
+    if getattr(shape, "has_table", False) and shape.has_table:
+        return "\n".join(" | ".join(cell.text for cell in row.cells) for row in shape.table.rows)
+    return shape.text_frame.text if shape.has_text_frame else ""
+
+
+def _picture_bytes(shape) -> Optional[bytes]:
+    try:
+        return shape.image.blob
+    except (AttributeError, ValueError, KeyError):  # not a picture, or a linked one
+        return None
+
+
+def _open_picture(data: bytes) -> Optional[Image.Image]:
+    try:
+        image = Image.open(BytesIO(data))
+        image.load()
+        return image
+    except (OSError, Image.DecompressionBombError):  # e.g. a Windows metafile drawing
+        return None

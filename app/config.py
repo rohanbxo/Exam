@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     history_db_name: str = "history.db"
 
     max_file_size: int = 20 * 1024 * 1024
+    # Reading a scanned page takes a few seconds, so one file can't hold up the app.
+    max_scanned_pages: int = 100
     max_scrape_bytes: int = 5 * 1024 * 1024
     scrape_timeout_seconds: float = 15.0
 

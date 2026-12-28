@@ -30,6 +30,9 @@ function Highlighted({ text, question }: { text: string; question: string }) {
   return text.split(pattern).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
 }
 
+const pageLabel = ({ file_name, page }: SourceInfo) =>
+  `${/\.pptx$/i.test(file_name) ? 'Slide' : 'Page'} ${page}`
+
 interface PassagesProps {
   sources: SourceInfo[]
   question: string
@@ -46,6 +49,12 @@ function Passages({ sources, question, documents }: PassagesProps) {
             <details>
               <summary>
                 <b>{source.file_name}</b>
+                {(source.page || source.scanned) && (
+                  <span className="where">
+                    {source.page && <b>{pageLabel(source)}</b>}
+                    {source.scanned && 'Read from a scan, so check the original'}
+                  </span>
+                )}
                 <span className="excerpt">
                   <Highlighted text={source.text} question={question} />
                   {source.text.length >= PASSAGE_LENGTH && '…'}
