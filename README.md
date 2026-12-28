@@ -17,7 +17,7 @@ A full-stack Retrieval-Augmented Generation (RAG) app for document Q&A, conversa
 - **Multi-file upload** — Drop several files at once; each tracks its own progress
 - **Web scraping** — Index any HTML page (with timeout, size cap, and content-type guard)
 - **Conversational chat** — Multi-turn Q&A with per-session memory
-- **Persistent chat history** — Transcripts stored in SQLite; survives reloads and restarts
+- **Past chats** — Start a new chat, reopen an old one, or clear or delete it; transcripts are stored in SQLite and survive restarts
 - **Document management** — List indexed documents and delete them individually
 - **Persistent vector store** — Chroma on disk; index survives restarts
 - **Smart summarization** — Length-controlled summaries across all indexed documents

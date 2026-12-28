@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { getSessionMessages } from '../api/client.ts'
 import type { SourceInfo } from '../api/types.ts'
@@ -48,11 +48,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [isLoadingHistory, setIsLoadingHistory] = useState(false)
 
+  const activeId = useRef(sessionId)
+
   const loadHistory = useCallback(async () => {
     setIsLoadingHistory(true)
     try {
-      const currentId = localStorage.getItem(SESSION_KEY) ?? sessionId
-      const res = await getSessionMessages(currentId)
+      const res = await getSessionMessages(sessionId)
+      // Another chat may have been opened while this one was loading.
+      if (activeId.current !== sessionId) return
       const hydrated: ChatMessage[] = res.messages.map((m) => ({
         id: makeId(),
         role: m.role,
@@ -61,7 +64,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         status: 'done',
         createdAt: m.created_at,
       }))
-      setMessages(hydrated)
+      // Keep a question that was asked before this finished loading.
+      setMessages((prev) => (prev.length > 0 ? prev : hydrated))
     } catch {
       // Leave messages as-is; the app already shows when the server can't be reached.
     } finally {
@@ -86,6 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const switchSession = useCallback((newSessionId: string) => {
     localStorage.setItem(SESSION_KEY, newSessionId)
+    activeId.current = newSessionId
     setSessionId(newSessionId)
     setMessages([])
   }, [])
