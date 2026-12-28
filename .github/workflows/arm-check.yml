@@ -9,6 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           uname -m; nproc; free -g
+          sudo ss -ltnp | grep -E ':(80|443) ' || true; sudo systemctl stop apache2 nginx caddy 2>/dev/null || true; sudo fuser -k 80/tcp 443/tcp || true
           printf 'localhost\nx\n' | bash server/setup.sh
       - run: |
           sudo docker images; sudo docker stats --no-stream
