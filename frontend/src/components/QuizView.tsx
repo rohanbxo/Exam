@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { writeFlashcards, writeQuiz } from '../api/client.ts'
-import type { Flashcard, QuizQuestion } from '../api/types.ts'
+import { getDueCards, writeFlashcards, writeQuiz } from '../api/client.ts'
+import type { DueCards, Flashcard, QuizQuestion } from '../api/types.ts'
 import Flashcards from './Flashcards.tsx'
 import QuizPaper from './QuizPaper.tsx'
 import DocumentPicker, { chosenFrom } from './shared/DocumentPicker.tsx'
@@ -13,6 +13,15 @@ interface QuizViewProps extends DocumentChoice {
   onAddDocuments: () => void
 }
 
+/** "tomorrow" or "on 5 January" */
+function comingDay(iso: string): string {
+  const day = new Date(`${iso}T00:00`)
+  const tomorrow = new Date()
+  tomorrow.setDate(tomorrow.getDate() + 1)
+  if (day.toDateString() === tomorrow.toDateString()) return 'tomorrow'
+  return `on ${day.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}`
+}
+
 type Made = { questions: QuizQuestion[] } | { cards: Flashcard[] }
 
 export default function QuizView({ documents, chosen, onChoose, onAddDocuments }: QuizViewProps) {
@@ -22,7 +31,21 @@ export default function QuizView({ documents, chosen, onChoose, onAddDocuments }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [made, setMade] = useState<Made | null>(null)
+  const [due, setDue] = useState<DueCards | null>(null)
   const covered = chosenFrom(documents, chosen)
+
+  // The document list is refreshed regularly, so this also picks up a new day.
+  useEffect(() => {
+    if (made) {
+      setDue(null)
+      return
+    }
+    const controller = new AbortController()
+    getDueCards(chosen && chosenFrom(documents, chosen), controller.signal)
+      .then(setDue)
+      .catch(() => {}) // The app already shows when the server can't be reached.
+    return () => controller.abort()
+  }, [made, documents, chosen])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -53,6 +76,22 @@ export default function QuizView({ documents, chosen, onChoose, onAddDocuments }
     <div className="spread">
       <div className="text">
         <h1>Test yourself</h1>
+        {!busy && due && due.cards.length > 0 && (
+          <div className="due">
+            <p>
+              <b>
+                {due.cards.length} {due.cards.length === 1 ? 'flashcard' : 'flashcards'}
+              </b>{' '}
+              to go over today
+            </p>
+            <button type="button" className="button" onClick={() => setMade({ cards: due.cards })}>
+              Go over {due.cards.length === 1 ? 'it' : 'them'}
+            </button>
+          </div>
+        )}
+        {!busy && due?.cards.length === 0 && due.next_due && (
+          <p className="quiet">You’re up to date. Your next flashcards come back {comingDay(due.next_due)}.</p>
+        )}
         {busy ? (
           <Searching label="Writing questions from your notes…" />
         ) : (

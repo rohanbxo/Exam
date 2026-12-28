@@ -91,9 +91,18 @@ export interface QuizQuestion {
 }
 
 export interface Flashcard {
+  id: number
+  // Days until it comes back if you know it.
+  gap_days: number
   front: string
   back: string
   source: SourceInfo
+}
+
+export interface DueCards {
+  cards: Flashcard[]
+  // The day more cards are due, as YYYY-MM-DD.
+  next_due: string | null
 }
 
 export interface ResetResponse {

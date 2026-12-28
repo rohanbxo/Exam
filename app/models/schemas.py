@@ -1,3 +1,4 @@
+from datetime import date
 from typing import List, Optional
 
 from pydantic import BaseModel, Field, HttpUrl
@@ -66,8 +67,31 @@ class Flashcard(BaseModel):
     source: SourceInfo
 
 
+class SavedFlashcard(Flashcard):
+    id: int
+    gap_days: int  # how long until it comes back if you know it
+
+
 class FlashcardResponse(BaseModel):
-    cards: List[Flashcard]
+    cards: List[SavedFlashcard]
+
+
+class DueRequest(BaseModel):
+    # Names of the documents to use. Leave out for all of them.
+    documents: Optional[List[str]] = None
+
+
+class DueResponse(BaseModel):
+    cards: List[SavedFlashcard]
+    next_due: Optional[date] = None  # when more cards are due after today
+
+
+class ReviewRequest(BaseModel):
+    knew: bool
+
+
+class ReviewResponse(BaseModel):
+    due_on: date
 
 
 class StatusResponse(BaseModel):

@@ -16,12 +16,16 @@ from app.config import settings
 from app.models.schemas import (
     ChatMessage,
     DeleteDocumentResponse,
+    DueRequest,
+    DueResponse,
     FinalResponse,
     FlashcardResponse,
     QueryRequest,
     QuizRequest,
     QuizResponse,
     RenameSessionRequest,
+    ReviewRequest,
+    ReviewResponse,
     ScrapeRequest,
     SessionMessagesResponse,
     SessionSummary,
@@ -29,6 +33,7 @@ from app.models.schemas import (
     SummarizeRequest,
     SummaryResponse,
 )
+from app.services.deck_service import DeckService
 from app.services.history_service import HistoryService
 from app.services.quiz_service import QuizError, QuizService
 from app.services.rag_service import RAGService
@@ -75,6 +80,7 @@ rag_service = RAGService()
 quiz_service = QuizService(rag_service)
 doc_processor = DocumentProcessor()
 history_service = HistoryService(settings.chroma_dir / settings.history_db_name)
+deck_service = DeckService(settings.chroma_dir / settings.history_db_name)
 
 app.mount("/assets", StaticFiles(directory="static/assets"), name="assets")
 
@@ -323,7 +329,31 @@ async def write_quiz(request: QuizRequest):
 
 @app.post("/flashcards", response_model=FlashcardResponse)
 async def write_flashcards(request: QuizRequest):
-    return FlashcardResponse(cards=await _write_study_items(quiz_service.write_flashcards, request))
+    cards = await _write_study_items(quiz_service.write_flashcards, request)
+    return FlashcardResponse(cards=await asyncio.to_thread(deck_service.add, cards))
+
+
+@app.post("/flashcards/due", response_model=DueResponse)
+async def due_flashcards(request: DueRequest):
+    # Cards of a removed document stay saved, and return if it is added again.
+    indexed = rag_service.get_indexed_documents()
+    chosen = [d for d in indexed if request.documents is None or d in request.documents]
+    cards, next_due = await asyncio.to_thread(deck_service.due, chosen)
+    return DueResponse(cards=cards, next_due=next_due)
+
+
+@app.post("/flashcards/{card_id}/review", response_model=ReviewResponse)
+async def review_flashcard(card_id: int, request: ReviewRequest):
+    due_on = await asyncio.to_thread(deck_service.review, card_id, request.knew)
+    if due_on is None:
+        raise HTTPException(status_code=404, detail="This card has been deleted.")
+    return ReviewResponse(due_on=due_on)
+
+
+@app.delete("/flashcards/{card_id}", response_model=StatusResponse)
+async def delete_flashcard(card_id: int):
+    await asyncio.to_thread(deck_service.delete, card_id)
+    return StatusResponse(status="success", message="Card deleted")
 
 
 @app.post("/reset", response_model=StatusResponse)
