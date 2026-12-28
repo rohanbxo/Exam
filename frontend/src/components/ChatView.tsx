@@ -163,7 +163,7 @@ export default function ChatView({ documents, chosen, onChoose, model, onAddDocu
     <div className="chat">
       {bar}
       {messages.length === 0 && !isLoadingHistory && (
-        <div className="spread">
+        <div className="open-book">
           <div className="text">
             <h1>Ask about your documents</h1>
             <p>The passages behind each answer appear beside it, so you can check them.</p>
@@ -179,7 +179,7 @@ export default function ChatView({ documents, chosen, onChoose, model, onAddDocu
         if (msg.role === 'assistant') return null
         const answer = messages[i + 1]?.role === 'assistant' ? messages[i + 1] : undefined
         return (
-          <article className="spread" key={msg.id} ref={lastQuestion}>
+          <article className="open-book" key={msg.id} ref={lastQuestion}>
             <div className="text">
               <h2 className={answer?.status === 'pending' ? 'question new' : 'question'}>
                 <mark>{msg.content}</mark>

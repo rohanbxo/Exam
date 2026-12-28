@@ -73,7 +73,7 @@ export default function QuizView({ documents, chosen, onChoose, onAddDocuments }
   if (documents.length === 0) return <NoDocuments onAdd={onAddDocuments} />
 
   return (
-    <div className="spread">
+    <div className="open-book">
       <div className="text">
         <h1>Test yourself</h1>
         {!busy && due && due.cards.length > 0 && (

@@ -59,7 +59,7 @@ export default function Flashcards({ cards: all, documents, onNew: onLeave }: Fl
 
   if (!card) {
     return (
-      <div className="spread">
+      <div className="open-book">
         <div className="text">
           <div className="result" role="status">
             <h1 className="score">
@@ -89,7 +89,7 @@ export default function Flashcards({ cards: all, documents, onNew: onLeave }: Fl
   }
 
   return (
-    <div className="spread">
+    <div className="open-book">
       <div className="text">
         <p className="quiet">
           Card {index + 1} of {cards.length}
