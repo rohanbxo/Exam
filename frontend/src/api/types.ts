@@ -1,4 +1,4 @@
-// Types mirroring the Studyson backend API contract.
+// Types mirroring the Inkling backend API contract.
 
 export interface SourceInfo {
   file_name: string

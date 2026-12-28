@@ -40,14 +40,14 @@ from app.services.rag_service import RAGService
 from app.utils.document_processor import ALLOWED_EXTENSIONS, DocumentProcessor, ScanLimitError
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger("studyson")
+logger = logging.getLogger("inkling")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     settings.chroma_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Studyson starting | model=%s | chroma=%s", settings.groq_model, settings.chroma_dir)
+    logger.info("Inkling starting | model=%s | chroma=%s", settings.groq_model, settings.chroma_dir)
 
     # Warm the embedding and reranking models at startup so the first user
     # request doesn't pay the model-load cost (several seconds on a cold container).
@@ -62,7 +62,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(
-    title="Studyson RAG API",
+    title="Inkling RAG API",
     description="Document QA and summarization using RAG (Groq + LlamaIndex + Chroma)",
     version="2.0.0",
     lifespan=lifespan,
@@ -375,7 +375,7 @@ async def get_status():
     docs = rag_service.get_indexed_documents()
     return StatusResponse(
         status="online",
-        message="Studyson RAG API is running",
+        message="Inkling RAG API is running",
         details={
             "model": settings.groq_model,
             "has_documents": rag_service.has_documents(),
@@ -416,7 +416,8 @@ async def spa_fallback(full_path: str):
     candidate = Path("static") / full_path
     if full_path and candidate.is_file():
         return FileResponse(candidate)
-    return FileResponse("static/index.html")
+    # Without this, browsers can keep showing the old page after an update.
+    return FileResponse("static/index.html", headers={"Cache-Control": "no-cache"})
 
 
 if __name__ == "__main__":

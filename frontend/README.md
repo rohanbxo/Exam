@@ -1,6 +1,6 @@
-# Studyson's page
+# Inkling's page
 
-The React and TypeScript page for Studyson. The [main README](../README.md) covers setup.
+The React and TypeScript page for Inkling. The [main README](../README.md) covers setup.
 
 - `npm run dev`: the page on <http://localhost:5173>. It passes API calls to the server on
   port 7860, so start that first.

@@ -1,8 +1,8 @@
-# Studyson
+# Inkling
 
 Ask questions about your own notes, and see the exact passages each answer came from.
 
-You add PDFs, Word and PowerPoint files, photos of your notes, text or web pages. Studyson
+You add PDFs, Word and PowerPoint files, photos of your notes, text or web pages. Inkling
 searches them, answers with a language model on [Groq](https://groq.com/), and shows the
 passages it used beside the answer, so you can check it.
 
@@ -27,7 +27,7 @@ passages it used beside the answer, so you can check it.
   and survive a restart.
 - **Your documents.** Add several files at once, add a web page by its address, and remove
   documents one at a time or all together.
-- **Quizzes and flashcards.** Studyson writes questions from your notes, marks your answers,
+- **Quizzes and flashcards.** Inkling writes questions from your notes, marks your answers,
   and shows what you got wrong with the page it came from. You can retry only those.
 - **Flashcards that come back.** Every flashcard is saved. One you know waits longer each time:
   1, 3, 7, 14, 30, then 60 days. One you miss is back the same day.
@@ -255,7 +255,7 @@ code to it with these lines at the very top of the Space's `README.md`:
 
 ```yaml
 ---
-title: Studyson
+title: Inkling
 sdk: docker
 app_port: 7860
 ---

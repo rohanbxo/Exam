@@ -25,6 +25,7 @@ interface SessionContextValue {
   setMessages: (messages: ChatMessage[]) => void
 }
 
+// The app's old name, kept so browsers still find the open chat.
 const SESSION_KEY = 'studyson:session_id'
 
 const SessionContext = createContext<SessionContextValue | undefined>(undefined)

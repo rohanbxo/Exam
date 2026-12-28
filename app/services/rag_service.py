@@ -75,13 +75,17 @@ def _only(documents: Optional[Sequence[str]]) -> Optional[MetadataFilters]:
     )
 
 
+# The app was once called Studyson. Renaming this would hide every indexed document.
+COLLECTION = "studyson"
+
+
 class RAGService:
     """Persistent RAG service backed by Chroma."""
 
     def __init__(self) -> None:
         settings.chroma_dir.mkdir(parents=True, exist_ok=True)
         self._chroma = chromadb.PersistentClient(path=str(settings.chroma_dir))
-        self._collection = self._chroma.get_or_create_collection("studyson")
+        self._collection = self._chroma.get_or_create_collection(COLLECTION)
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index: Optional[VectorStoreIndex] = None
@@ -276,10 +280,10 @@ class RAGService:
 
     def reset_all(self) -> None:
         try:
-            self._chroma.delete_collection("studyson")
+            self._chroma.delete_collection(COLLECTION)
         except Exception:
             pass
-        self._collection = self._chroma.get_or_create_collection("studyson")
+        self._collection = self._chroma.get_or_create_collection(COLLECTION)
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index = None
