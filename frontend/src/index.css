@@ -689,6 +689,10 @@ textarea {
 }
 
 /* Quiz */
+.paper .composer .row {
+  align-items: center;
+}
+
 .setup {
   display: grid;
   gap: 24px;
