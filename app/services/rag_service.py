@@ -1,11 +1,12 @@
 import os
-from typing import AsyncGenerator, List, Optional
+from typing import AsyncGenerator, List, Optional, Sequence
 from threading import Lock
 
 import chromadb
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.chat_engine.types import BaseChatEngine
+from llama_index.core.llms import ChatMessage
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.schema import NodeWithScore
@@ -49,6 +50,11 @@ def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
         )
         for node in nodes
     ]
+
+
+# Earlier messages given back to the model when a saved chat is reopened. Kept
+# short for the same reason as summarize_top_k: Groq's free-tier token budget.
+RESTORED_MESSAGES = 10
 
 
 class RAGService:
@@ -132,26 +138,31 @@ class RAGService:
         self._chat_engines.clear()
         self._index = None
 
-    def _get_chat_engine(self, session_id: str) -> BaseChatEngine:
+    def _get_chat_engine(self, session_id: str, history: Sequence[dict] = ()) -> BaseChatEngine:
         engine = self._chat_engines.get(session_id)
         if engine is None:
             engine = CondensePlusContextChatEngine.from_defaults(
-                retriever=self.build_retriever()
+                retriever=self.build_retriever(),
+                chat_history=[
+                    ChatMessage(role=m["role"], content=m["content"])
+                    for m in history[-RESTORED_MESSAGES:]
+                ],
             )
             self._chat_engines[session_id] = engine
         return engine
 
     async def stream_query(
-        self, question: str, session_id: str
+        self, question: str, session_id: str, history: Sequence[dict] = ()
     ) -> tuple[AsyncGenerator[str, None], List[SourceInfo]]:
         """Start an answer. Returns its token stream and the chunks it is based on.
 
         Retrieval has finished by the time this returns, so the sources are the
         exact chunks the model was given, not the result of a second search.
+        `history` is the saved transcript, used when this chat is not in memory.
         """
         if not self.has_documents():
             raise ValueError("No documents indexed.")
-        engine = self._get_chat_engine(session_id)
+        engine = self._get_chat_engine(session_id, history)
         response = await engine.astream_chat(question)
         return response.async_response_gen(), _to_sources(response.source_nodes)
 

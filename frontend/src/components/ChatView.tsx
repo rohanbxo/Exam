@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
-import { streamQuery } from '../api/client.ts'
+import { deleteSession, streamQuery } from '../api/client.ts'
 import type { SourceInfo } from '../api/types.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
 import type { ChatMessage, MessageStatus } from '../context/SessionContext.tsx'
 import { tint } from './shared/Book.tsx'
 import BookList from './shared/BookList.tsx'
 import MarkdownRenderer from './shared/MarkdownRenderer.tsx'
+import PastChats from './PastChats.tsx'
 import NoDocuments from './shared/NoDocuments.tsx'
 import Papers from './shared/Papers.tsx'
 import Searching from './shared/Searching.tsx'
@@ -67,8 +68,17 @@ interface ChatViewProps {
 }
 
 export default function ChatView({ documents, model, onAddDocuments }: ChatViewProps) {
-  const { sessionId, messages, loadHistory, appendMessage, updateLastMessage, isLoadingHistory } =
-    useSession()
+  const {
+    sessionId,
+    messages,
+    loadHistory,
+    appendMessage,
+    updateLastMessage,
+    isLoadingHistory,
+    switchSession,
+  } = useSession()
+  const [showPast, setShowPast] = useState(false)
+  const [clearError, setClearError] = useState('')
   const [question, setQuestion] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
   const abortController = useRef<AbortController | null>(null)
@@ -81,7 +91,7 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
   // Put a new question at the top, so its answer is read from the start.
   useEffect(() => {
     lastQuestion.current?.scrollIntoView()
-  }, [messages.length])
+  }, [messages.length, showPast])
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -130,12 +140,65 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
     }
   }
 
+  function openChat(id: string) {
+    if (id !== sessionId) switchSession(id)
+    setShowPast(false)
+  }
+
+  async function clearChat() {
+    if (!window.confirm('Clear this chat? Its messages are deleted for good.')) return
+    setClearError('')
+    try {
+      await deleteSession(sessionId)
+      switchSession(makeId())
+    } catch {
+      setClearError('Could not clear this chat.')
+    }
+  }
+
+  // Leaving mid-answer would lose it, because the server saves an answer once it is complete.
+  const bar = (
+    <div className="bar">
+      {clearError && (
+        <span className="error" role="alert">
+          {clearError}
+        </span>
+      )}
+      <button type="button" className="link" disabled={isStreaming} onClick={() => setShowPast(!showPast)}>
+        {showPast ? 'Back to chat' : 'Past chats'}
+      </button>
+      {!showPast && messages.length > 0 && (
+        <button type="button" className="link" disabled={isStreaming} onClick={clearChat}>
+          Clear chat
+        </button>
+      )}
+      <button type="button" className="button" disabled={isStreaming} onClick={() => openChat(makeId())}>
+        New chat
+      </button>
+    </div>
+  )
+
+  if (showPast) {
+    return (
+      <div className="chat">
+        {bar}
+        <PastChats currentId={sessionId} onOpen={openChat} onDeleteCurrent={() => switchSession(makeId())} />
+      </div>
+    )
+  }
+
   if (documents.length === 0 && messages.length === 0) {
-    return isLoadingHistory ? null : <NoDocuments onAdd={onAddDocuments} />
+    return (
+      <div className="chat">
+        {bar}
+        {!isLoadingHistory && <NoDocuments onAdd={onAddDocuments} />}
+      </div>
+    )
   }
 
   return (
     <div className="chat">
+      {bar}
       {messages.length === 0 && !isLoadingHistory && (
         <div className="spread">
           <div className="text">

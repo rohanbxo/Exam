@@ -439,7 +439,78 @@ aside li {
 
 .chat > .spread:nth-last-child(2) {
   flex: 1 0 auto;
-  min-height: calc(100dvh - 160px);
+  min-height: calc(100dvh - 216px);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 20px;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 6px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+article {
+  scroll-margin-top: 57px;
+}
+
+/* Past chats, set like a contents page */
+.contents {
+  width: 100%;
+  max-width: 900px;
+  margin-inline: auto;
+  padding: 40px var(--gutter);
+}
+
+.contents > h1 {
+  margin-bottom: 20px;
+}
+
+.contents li {
+  display: flex;
+  align-items: baseline;
+  gap: 20px;
+}
+
+.entry {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 0;
+  text-align: left;
+}
+
+.entry span {
+  overflow: hidden;
+  font: 1.125rem/1.4 var(--serif);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.entry:hover span {
+  background: var(--marker);
+  color: #16171a;
+}
+
+.entry i {
+  flex: 1 0 24px;
+  border-bottom: 2px dotted var(--quiet);
+}
+
+.entry time {
+  flex: none;
+  color: var(--quiet);
+  font-size: 0.875rem;
 }
 
 .question {
@@ -741,6 +812,14 @@ textarea {
   main {
     border-radius: 0;
     box-shadow: none;
+  }
+
+  .entry span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .spread,
