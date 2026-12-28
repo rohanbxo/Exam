@@ -10,7 +10,9 @@ import PastChats from './PastChats.tsx'
 import NoDocuments from './shared/NoDocuments.tsx'
 import Papers from './shared/Papers.tsx'
 import Passages from './shared/Passages.tsx'
+import ReadAloud from './shared/ReadAloud.tsx'
 import Searching from './shared/Searching.tsx'
+import { spokenMarkdown } from './shared/speech.ts'
 
 function newMessage(role: ChatMessage['role'], content: string, status: MessageStatus): ChatMessage {
   return { id: makeId(), role, content, sources: null, status, createdAt: new Date().toISOString() }
@@ -191,6 +193,7 @@ export default function ChatView({ documents, chosen, onChoose, model, onAddDocu
                   <MarkdownRenderer text={answer.content} writing={answer.status === 'streaming'} />
                 </div>
               )}
+              {answer?.status === 'done' && <ReadAloud getText={() => spokenMarkdown(answer.content)} />}
             </div>
             <aside>{answer?.sources?.length ? (
                 <Passages sources={answer.sources} question={msg.content} documents={documents} />
