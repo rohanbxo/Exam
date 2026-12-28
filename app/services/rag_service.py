@@ -4,28 +4,51 @@ from threading import Lock
 
 import chromadb
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
+from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.chat_engine.types import BaseChatEngine
+from llama_index.core.node_parser import SentenceSplitter
+from llama_index.core.query_engine import RetrieverQueryEngine
+from llama_index.core.schema import NodeWithScore
+from llama_index.core.vector_stores.utils import metadata_dict_to_node
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.groq import Groq
 from llama_index.vector_stores.chroma import ChromaVectorStore
 
 from app.config import settings
 from app.models.schemas import SourceInfo
+from app.services.retrieval import BM25Index, CrossEncoderReranker, HybridRetriever
 
 
 _llm_lock = Lock()
 _llm_initialized = False
+_reranker: Optional[CrossEncoderReranker] = None
 
 
 def _ensure_llm() -> None:
-    global _llm_initialized
+    global _llm_initialized, _reranker
     with _llm_lock:
         if _llm_initialized:
             return
         os.environ["GROQ_API_KEY"] = settings.groq_api_key
         Settings.llm = Groq(model=settings.groq_model, api_key=settings.groq_api_key)
         Settings.embed_model = HuggingFaceEmbedding(model_name=settings.embed_model)
+        Settings.node_parser = SentenceSplitter(
+            chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
+        )
+        if settings.rerank_enabled:
+            _reranker = CrossEncoderReranker(settings.rerank_model)
         _llm_initialized = True
+
+
+def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
+    return [
+        SourceInfo(
+            file_name=node.metadata.get("source", "Unknown"),
+            text=node.text[:300],
+            score=node.score,
+        )
+        for node in nodes
+    ]
 
 
 class RAGService:
@@ -39,6 +62,8 @@ class RAGService:
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index: Optional[VectorStoreIndex] = None
         self._chat_engines: dict[str, BaseChatEngine] = {}
+        self._bm25: Optional[BM25Index] = None
+        self._bm25_lock = Lock()
         self._indexed_documents: list[str] = self._load_indexed_documents()
 
     def _load_indexed_documents(self) -> list[str]:
@@ -58,10 +83,38 @@ class RAGService:
             )
         return self._index
 
+    def _get_bm25(self) -> BM25Index:
+        """Build the keyword index from Chroma on first use after a change."""
+        with self._bm25_lock:
+            if self._bm25 is None:
+                data = self._collection.get(include=["documents", "metadatas"])
+                self._bm25 = BM25Index(
+                    [
+                        metadata_dict_to_node(meta, text=text)
+                        for meta, text in zip(data["metadatas"], data["documents"])
+                    ]
+                )
+            return self._bm25
+
+    def _invalidate_bm25(self) -> None:
+        with self._bm25_lock:
+            self._bm25 = None
+
+    def build_retriever(self, top_k: Optional[int] = None) -> HybridRetriever:
+        index = self._ensure_index()
+        return HybridRetriever(
+            dense=index.as_retriever(similarity_top_k=settings.retrieval_candidates),
+            get_bm25=self._get_bm25 if settings.hybrid_enabled else None,
+            reranker=_reranker if settings.rerank_enabled else None,
+            candidates=settings.retrieval_candidates,
+            top_k=top_k or settings.similarity_top_k,
+        )
+
     def add_document(self, text: str, source_name: str) -> None:
         index = self._ensure_index()
         document = Document(text=text, metadata={"source": source_name})
         index.insert(document)
+        self._invalidate_bm25()
         if source_name not in self._indexed_documents:
             self._indexed_documents.append(source_name)
         self._chat_engines.clear()
@@ -74,6 +127,7 @@ class RAGService:
         if source_name not in self._indexed_documents:
             raise ValueError(f"Document '{source_name}' is not indexed.")
         self._collection.delete(where={"source": source_name})
+        self._invalidate_bm25()
         self._indexed_documents = [d for d in self._indexed_documents if d != source_name]
         self._chat_engines.clear()
         self._index = None
@@ -81,66 +135,39 @@ class RAGService:
     def _get_chat_engine(self, session_id: str) -> BaseChatEngine:
         engine = self._chat_engines.get(session_id)
         if engine is None:
-            index = self._ensure_index()
-            engine = index.as_chat_engine(
-                chat_mode="condense_plus_context",
-                similarity_top_k=settings.similarity_top_k,
-                verbose=False,
+            engine = CondensePlusContextChatEngine.from_defaults(
+                retriever=self.build_retriever()
             )
             self._chat_engines[session_id] = engine
         return engine
 
     async def stream_query(
         self, question: str, session_id: str
-    ) -> AsyncGenerator[str, None]:
+    ) -> tuple[AsyncGenerator[str, None], List[SourceInfo]]:
+        """Start an answer. Returns its token stream and the chunks it is based on.
+
+        Retrieval has finished by the time this returns, so the sources are the
+        exact chunks the model was given, not the result of a second search.
+        """
         if not self.has_documents():
             raise ValueError("No documents indexed.")
         engine = self._get_chat_engine(session_id)
         response = await engine.astream_chat(question)
-        async for token in response.async_response_gen():
-            yield token
-
-    async def retrieve_sources(self, question: str) -> List[SourceInfo]:
-        """Fetch citation sources without running a second LLM generation.
-
-        Used by /stream_query, where the answer text already came from the
-        streaming chat engine and only the source nodes are still needed.
-        """
-        if not self.has_documents():
-            raise ValueError("No documents indexed.")
-        index = self._ensure_index()
-        retriever = index.as_retriever(similarity_top_k=settings.similarity_top_k)
-        nodes = await retriever.aretrieve(question)
-        return [
-            SourceInfo(
-                file_name=node.metadata.get("source", "Unknown"),
-                text=node.text[:300],
-                score=getattr(node, "score", None),
-            )
-            for node in nodes
-        ]
+        return response.async_response_gen(), _to_sources(response.source_nodes)
 
     async def query(self, question: str) -> tuple[str, List[SourceInfo]]:
         if not self.has_documents():
             raise ValueError("No documents indexed.")
-        index = self._ensure_index()
-        query_engine = index.as_query_engine(similarity_top_k=settings.similarity_top_k)
+        query_engine = RetrieverQueryEngine.from_args(self.build_retriever())
         response = await query_engine.aquery(question)
-        sources: list[SourceInfo] = []
-        for node in getattr(response, "source_nodes", []) or []:
-            sources.append(
-                SourceInfo(
-                    file_name=node.metadata.get("source", "Unknown"),
-                    text=node.text[:300],
-                    score=getattr(node, "score", None),
-                )
-            )
-        return str(response), sources
+        return str(response), _to_sources(response.source_nodes)
 
     async def summarize(self, max_length: int = 500) -> str:
         if not self.has_documents():
             raise ValueError("No documents indexed.")
         index = self._ensure_index()
+        # Plain dense search: "summarize everything" has no keywords to match and
+        # nothing for a question/passage reranker to judge.
         query_engine = index.as_query_engine(similarity_top_k=settings.summarize_top_k)
         prompt = (
             f"Provide a comprehensive summary of all indexed documents in approximately "
@@ -162,6 +189,7 @@ class RAGService:
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index = None
+        self._invalidate_bm25()
         self._chat_engines.clear()
         self._indexed_documents = []
 

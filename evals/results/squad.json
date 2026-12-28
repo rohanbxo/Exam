@@ -1,0 +1,76 @@
+{
+  "dataset": "squad",
+  "documents": 48,
+  "questions": 500,
+  "embed_model": "BAAI/bge-small-en-v1.5",
+  "rerank_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "candidates": 20,
+  "results": [
+    {
+      "config": "Before: dense, 1024-token chunks",
+      "chunks": 431,
+      "hit@1": 0.404,
+      "hit@4": 0.708,
+      "mrr@10": 0.5505,
+      "hit@4_change_95ci": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "config": "Dense, 384-token chunks",
+      "chunks": 1061,
+      "hit@1": 0.508,
+      "hit@4": 0.796,
+      "mrr@10": 0.636,
+      "hit@4_change_95ci": [
+        0.044,
+        0.132
+      ]
+    },
+    {
+      "config": "+ BM25 hybrid",
+      "chunks": 1061,
+      "hit@1": 0.654,
+      "hit@4": 0.914,
+      "mrr@10": 0.7735,
+      "hit@4_change_95ci": [
+        0.162,
+        0.248
+      ]
+    },
+    {
+      "config": "+ reranking (now)",
+      "chunks": 1061,
+      "hit@1": 0.744,
+      "hit@4": 0.934,
+      "mrr@10": 0.8318,
+      "hit@4_change_95ci": [
+        0.182,
+        0.27
+      ]
+    },
+    {
+      "config": "Reranking without BM25",
+      "chunks": 1061,
+      "hit@1": 0.71,
+      "hit@4": 0.884,
+      "mrr@10": 0.7912,
+      "hit@4_change_95ci": [
+        0.134,
+        0.218
+      ]
+    },
+    {
+      "config": "Hybrid + reranking, 1024-token chunks",
+      "chunks": 431,
+      "hit@1": 0.622,
+      "hit@4": 0.84,
+      "mrr@10": 0.7256,
+      "hit@4_change_95ci": [
+        0.096,
+        0.168
+      ]
+    }
+  ]
+}

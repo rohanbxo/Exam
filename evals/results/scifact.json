@@ -1,0 +1,76 @@
+{
+  "dataset": "scifact",
+  "documents": 5183,
+  "questions": 300,
+  "embed_model": "BAAI/bge-small-en-v1.5",
+  "rerank_model": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+  "candidates": 20,
+  "results": [
+    {
+      "config": "Before: dense, 1024-token chunks",
+      "chunks": 5196,
+      "hit@1": 0.6033,
+      "hit@4": 0.76,
+      "mrr@10": 0.6798,
+      "hit@4_change_95ci": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "config": "Dense, 384-token chunks",
+      "chunks": 6744,
+      "hit@1": 0.5967,
+      "hit@4": 0.7567,
+      "mrr@10": 0.6732,
+      "hit@4_change_95ci": [
+        -0.01,
+        0.0
+      ]
+    },
+    {
+      "config": "+ BM25 hybrid",
+      "chunks": 6744,
+      "hit@1": 0.5967,
+      "hit@4": 0.7833,
+      "mrr@10": 0.6859,
+      "hit@4_change_95ci": [
+        -0.01,
+        0.0567
+      ]
+    },
+    {
+      "config": "+ reranking (now)",
+      "chunks": 6744,
+      "hit@1": 0.58,
+      "hit@4": 0.7633,
+      "mrr@10": 0.6645,
+      "hit@4_change_95ci": [
+        -0.04,
+        0.0467
+      ]
+    },
+    {
+      "config": "Reranking without BM25",
+      "chunks": 6744,
+      "hit@1": 0.6,
+      "hit@4": 0.7633,
+      "mrr@10": 0.6755,
+      "hit@4_change_95ci": [
+        -0.0367,
+        0.0433
+      ]
+    },
+    {
+      "config": "Hybrid + reranking, 1024-token chunks",
+      "chunks": 5196,
+      "hit@1": 0.58,
+      "hit@4": 0.76,
+      "mrr@10": 0.6638,
+      "hit@4_change_95ci": [
+        -0.0433,
+        0.0433
+      ]
+    }
+  ]
+}
