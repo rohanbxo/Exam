@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     def _web_version(self) -> "Settings":
         if self.web_version:
             self.separate_spaces = True
+            self.rerank_enabled = False
             if not (self.cloudflare_account_id and self.cloudflare_api_token):
                 raise ValueError(
                     "WEB_VERSION needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN"

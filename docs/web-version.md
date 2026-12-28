@@ -9,7 +9,8 @@ web version is a lighter one that fits on a free server, so other people can try
 | Scans and photos | Yes | No, typed text only |
 | Documents and chats | Kept | Forgotten once nobody has used it for about 15 minutes |
 | Who sees them | Everyone who can open the app | Only the browser that added them |
-| Search models | On your computer | On [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) |
+| Search model | On your computer | On [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) |
+| Right passage among the 4 the model sees | [93.4%](measurements.md) | [91.4%](measurements.md#the-web-version) |
 | Largest file | 20 MB | 10 MB, and about 250 pages for each visitor in total |
 | Limits on your Groq key | None | 10 requests a day for each visitor, 70 for all of them |
 

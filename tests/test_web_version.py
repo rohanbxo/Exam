@@ -20,7 +20,7 @@ from app.main import _address
 from app.services import cloudflare as cloudflare_module
 from app.services import groq_budget
 from app.services import rag_service as rag_module
-from app.services.cloudflare import Cloudflare, CloudflareEmbedding, CloudflareReranker
+from app.services.cloudflare import Cloudflare, CloudflareEmbedding
 from app.services.limits import DAY, LimitReached
 from tests.test_limits import ask
 from tests.test_retrieval import service  # noqa: F401  (fixture)
@@ -38,17 +38,13 @@ class FakeCloudflare:
     def __init__(self) -> None:
         self.requests: list[dict] = []
         self.replies: list[httpx.Response] = []
-        self.scores: list[float] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         self.requests.append(body)
         if self.replies:
             return self.replies.pop(0)
-        if "contexts" in body:
-            result = {"response": [{"id": i, "score": s} for i, s in enumerate(self.scores)]}
-        else:
-            result = {"data": [[float(len(text)), 1.0] for text in body["text"]]}
+        result = {"data": [[float(len(text)), 1.0] for text in body["text"]]}
         return httpx.Response(200, json={"success": True, "result": result})
 
 
@@ -68,9 +64,8 @@ def cloudflare(fake, monkeypatch):
 @pytest.fixture
 def web(online, cloudflare, monkeypatch):  # noqa: F811
     monkeypatch.setattr("app.main.settings.web_version", True)
-    monkeypatch.setattr("app.main.settings.rerank_enabled", True)
+    monkeypatch.setattr("app.main.settings.rerank_enabled", False)
     monkeypatch.setattr(LlamaSettings, "_embed_model", CloudflareEmbedding(cloudflare))
-    monkeypatch.setattr(rag_module, "_reranker", CloudflareReranker(cloudflare))
     return online
 
 
@@ -92,7 +87,7 @@ def test_the_web_version_needs_cloudflare_and_separates_visitors():
         cloudflare_account_id="a",
         cloudflare_api_token="b",
     )
-    assert settings.separate_spaces
+    assert (settings.separate_spaces, settings.rerank_enabled) == (True, False)
 
 
 def test_it_starts_without_the_packages_it_leaves_out(tmp_path):
@@ -132,24 +127,6 @@ def test_questions_and_passages_are_embedded_as_the_model_expects(fake, cloudfla
     assert {request["pooling"] for request in fake.requests} == {"cls"}
 
 
-def _candidates(*texts):
-    return [NodeWithScore(node=TextNode(text=text), score=0.5) for text in texts]
-
-
-@pytest.mark.parametrize("scores", [[0.1, 0.9, 0.5], [-3.0, 4.0, 0.2]])
-def test_the_reranker_puts_the_best_first(fake, cloudflare, scores):
-    fake.scores = scores
-    best = CloudflareReranker(cloudflare).rerank("q", _candidates("a", "b", "c"), 2)
-    assert [item.node.text for item in best] == ["b", "c"]
-    assert all(0 <= item.score <= 1 for item in best)
-
-
-def test_without_the_reranker_the_order_is_kept(fake, cloudflare):
-    fake.replies = [httpx.Response(400, text="bad")]
-    best = CloudflareReranker(cloudflare).rerank("q", _candidates("a", "b", "c"), 2)
-    assert [item.node.text for item in best] == ["a", "b"]
-
-
 def test_a_short_outage_is_retried_and_a_wrong_key_is_not(fake, cloudflare):
     fake.replies = [httpx.Response(503), httpx.Response(429)]
     assert cloudflare.run("m", {"text": ["a"]})["data"]
@@ -160,10 +137,15 @@ def test_a_short_outage_is_retried_and_a_wrong_key_is_not(fake, cloudflare):
     assert len(fake.requests) == 4
 
 
+def test_sources_have_no_relevance_without_the_reranker(web):
+    node = NodeWithScore(node=TextNode(text="a", metadata={"source": "bio.txt"}), score=0.03)
+    [source] = rag_module._to_sources([node])
+    assert source.score is None
+
+
 def test_cloudflares_daily_limit_is_explained(web, fake):
     ana = visitor()
     add(ana, "bio.txt", "Mitochondria produce ATP.")
-    fake.scores = [0.5]
     assert "Mitochondria" in ask(ana).text
 
     fake.replies = [httpx.Response(429, text=DAILY_LIMIT)]

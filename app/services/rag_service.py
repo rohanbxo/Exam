@@ -22,14 +22,14 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 from app.config import settings
 from app.models.schemas import SourceInfo
 from app.services import groq_budget
-from app.services.cloudflare import Cloudflare, CloudflareEmbedding, CloudflareReranker
+from app.services.cloudflare import Cloudflare, CloudflareEmbedding
 from app.services.retrieval import BM25Index, CrossEncoderReranker, HybridRetriever
 from app.utils.document_processor import Page
 
 
 _llm_lock = Lock()
 _llm_initialized = False
-_reranker: Optional[CrossEncoderReranker | CloudflareReranker] = None
+_reranker: Optional[CrossEncoderReranker] = None
 
 
 def _ensure_llm() -> None:
@@ -48,9 +48,7 @@ def _ensure_llm() -> None:
             chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
         )
         if settings.web_version:
-            cloudflare = Cloudflare()
-            Settings.embed_model = CloudflareEmbedding(cloudflare)
-            _reranker = CloudflareReranker(cloudflare)
+            Settings.embed_model = CloudflareEmbedding(Cloudflare())
         else:
             # Imported here because the web version is installed without it.
             from llama_index.embeddings.huggingface import HuggingFaceEmbedding
@@ -72,7 +70,8 @@ def to_source(node: BaseNode, score: Optional[float] = None) -> SourceInfo:
 
 
 def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
-    return [to_source(item.node, item.score) for item in nodes]
+    # Without the reranker, a score only says where a passage ranked, not how relevant it is.
+    return [to_source(item.node, item.score if settings.rerank_enabled else None) for item in nodes]
 
 
 # Earlier messages of a chat given to the model with each question. Kept short

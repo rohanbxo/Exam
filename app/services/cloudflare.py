@@ -1,32 +1,27 @@
-"""Search models that run on Cloudflare Workers AI, for the web version.
+"""The embedding model on Cloudflare Workers AI, for the web version.
 
-They replace the two models that otherwise run inside the app, because those need more memory
-than a free server has. The embedding model is the same one. The reranker is a different one.
+It is the same model that otherwise runs inside the app, where it needs more memory than a free
+server has. Cloudflare's reranker isn't used, as it made the results worse. See
+docs/measurements.md.
 """
 
 import asyncio
-import logging
-import math
 import time
-from typing import Any, List, Sequence
+from typing import Any, List
 
 import httpx
 from llama_index.core.base.embeddings.base import BaseEmbedding
 from llama_index.core.bridge.pydantic import PrivateAttr
-from llama_index.core.schema import NodeWithScore
 
 from app.config import settings
 from app.services.limits import LimitReached
 
 EMBED_MODEL = "@cf/baai/bge-small-en-v1.5"
-RERANK_MODEL = "@cf/baai/bge-reranker-base"
 
 # What the model's authors say to put before a question, but not before a passage.
 QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 ATTEMPTS = 3
-
-logger = logging.getLogger("inkling")
 
 
 class Cloudflare:
@@ -80,30 +75,3 @@ class CloudflareEmbedding(BaseEmbedding):
 
     def _get_text_embeddings(self, texts: List[str]) -> List[List[float]]:
         return self._embed(texts)
-
-
-class CloudflareReranker:
-    """Works like CrossEncoderReranker."""
-
-    def __init__(self, cloudflare: Cloudflare) -> None:
-        self._cloudflare = cloudflare
-
-    def rerank(
-        self, query: str, candidates: Sequence[NodeWithScore], top_k: int
-    ) -> List[NodeWithScore]:
-        if not candidates:
-            return []
-        contexts = [{"text": c.node.get_content()} for c in candidates]
-        try:
-            reply = self._cloudflare.run(
-                RERANK_MODEL, {"query": query, "contexts": contexts, "top_k": len(contexts)}
-            )
-            scores = {int(item["id"]): float(item["score"]) for item in reply["response"]}
-        except Exception:
-            # The passages are already in a good order, so an answer is still worth giving.
-            logger.exception("Reranking failed")
-            return list(candidates[:top_k])
-        if any(not 0 <= score <= 1 for score in scores.values()):
-            scores = {i: 1 / (1 + math.exp(-score)) for i, score in scores.items()}
-        best = sorted(scores, key=lambda i: scores[i], reverse=True)[:top_k]
-        return [NodeWithScore(node=candidates[i].node, score=scores[i]) for i in best]

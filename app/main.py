@@ -66,11 +66,7 @@ async def lifespan(_: FastAPI):
     logger.info(
         "Models warm | embed_model=%s | rerank_model=%s",
         cloudflare.EMBED_MODEL if settings.web_version else settings.embed_model,
-        cloudflare.RERANK_MODEL
-        if settings.web_version
-        else settings.rerank_model
-        if settings.rerank_enabled
-        else "off",
+        settings.rerank_model if settings.rerank_enabled else "off",
     )
 
     cleaning = asyncio.create_task(_remove_unused_spaces()) if settings.separate_spaces else None
