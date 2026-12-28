@@ -17,7 +17,10 @@ from app.models.schemas import (
     ChatMessage,
     DeleteDocumentResponse,
     FinalResponse,
+    FlashcardResponse,
     QueryRequest,
+    QuizRequest,
+    QuizResponse,
     RenameSessionRequest,
     ScrapeRequest,
     SessionMessagesResponse,
@@ -27,6 +30,7 @@ from app.models.schemas import (
     SummaryResponse,
 )
 from app.services.history_service import HistoryService
+from app.services.quiz_service import QuizError, QuizService
 from app.services.rag_service import RAGService
 from app.utils.document_processor import ALLOWED_EXTENSIONS, DocumentProcessor, ScanLimitError
 
@@ -68,6 +72,7 @@ app.add_middleware(
 )
 
 rag_service = RAGService()
+quiz_service = QuizService(rag_service)
 doc_processor = DocumentProcessor()
 history_service = HistoryService(settings.chroma_dir / settings.history_db_name)
 
@@ -290,6 +295,35 @@ async def summarize(request: SummarizeRequest):
         if detail:
             raise HTTPException(status_code=429, detail=detail)
         raise HTTPException(status_code=500, detail=f"Error generating summary: {e}")
+
+
+async def _write_study_items(write, request: QuizRequest) -> list:
+    _require_documents(request.documents)
+    try:
+        return await write(request.count, request.topic.strip(), request.documents)
+    except Exception as e:
+        logger.exception("Writing questions failed")
+        limit = _rate_limit_detail(e)
+        if limit:
+            raise HTTPException(status_code=429, detail=limit)
+        # Groq answers 400 with this code when the model's reply doesn't fit the format.
+        if isinstance(e, QuizError) or "json_validate_failed" in str(e):
+            raise HTTPException(
+                status_code=502,
+                detail="The model couldn't write good questions this time. Try again, or choose "
+                "documents with more text.",
+            )
+        raise HTTPException(status_code=500, detail=f"Error writing questions: {e}")
+
+
+@app.post("/quiz", response_model=QuizResponse)
+async def write_quiz(request: QuizRequest):
+    return QuizResponse(questions=await _write_study_items(quiz_service.write_quiz, request))
+
+
+@app.post("/flashcards", response_model=FlashcardResponse)
+async def write_flashcards(request: QuizRequest):
+    return FlashcardResponse(cards=await _write_study_items(quiz_service.write_flashcards, request))
 
 
 @app.post("/reset", response_model=StatusResponse)

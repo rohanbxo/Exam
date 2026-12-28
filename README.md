@@ -27,7 +27,9 @@ passages it used beside the answer, so you can check it.
   and survive a restart.
 - **Your documents.** Add several files at once, add a web page by its address, and remove
   documents one at a time or all together.
-- **Choose what to use.** Tick the documents a question or summary should cover, such as only
+- **Quizzes and flashcards.** Studyson writes questions from your notes, marks your answers,
+  and shows what you got wrong with the page it came from. You can retry only those.
+- **Choose what to use.** Tick the documents a question, quiz or summary should cover, such as only
   your database notes. You can change it in the middle of a chat.
 - **Summaries.** Get a summary of 100 to 2,000 words across what you added.
 
@@ -191,7 +193,11 @@ Reading a page took 2 to 3 seconds on a 4-core CPU. It can't read Hindi.
 - **No accounts.** Anyone who can open the app sees every document and chat in it, so run it
   for yourself or behind your own login.
 - **Groq's free tier** allows 8,000 tokens a minute. The app tells you when you reach it and
-  how long to wait.
+  how long to wait. Making a quiz uses most of one minute's allowance.
+- **Check the quiz.** A language model writes the questions, so an answer can be wrong. Each
+  one shows the passage it came from.
+- **Other Groq models.** Quizzes need one that supports
+  [strict structured outputs](https://console.groq.com/docs/structured-outputs).
 - **Older uploads.** Documents added before page numbers were introduced don't show any until
   you upload them again. A file with the same name replaces the earlier one.
 
@@ -226,6 +232,8 @@ Set these in `.env`. Only the key is required.
 | `POST` | `/stream_query` | SSE streaming Q&A (per-session chat memory) |
 | `POST` | `/query` | One-shot Q&A with source citations |
 | `POST` | `/summarize` | Summarize all indexed content |
+| `POST` | `/quiz` | Write multiple-choice questions from the documents |
+| `POST` | `/flashcards` | Write flashcards from the documents |
 | `POST` | `/reset` | Drop the document index (chat history is kept) |
 | `GET`  | `/status` | System status, indexed docs, active model |
 | `GET`  | `/sessions` | List chat sessions, most recent first |

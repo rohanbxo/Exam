@@ -3,14 +3,16 @@ import { getStatus } from './api/client.ts'
 import type { StatusDetails } from './api/types.ts'
 import { useTheme } from './context/ThemeContext.tsx'
 import ChatView from './components/ChatView.tsx'
+import QuizView from './components/QuizView.tsx'
 import SummarizeView from './components/SummarizeView.tsx'
 import DocumentsView from './components/DocumentsView.tsx'
 import type { Chosen } from './components/shared/DocumentPicker.tsx'
 
-type ViewId = 'ask' | 'summarize' | 'documents'
+type ViewId = 'ask' | 'quiz' | 'summarize' | 'documents'
 
 const VIEWS: [ViewId, string][] = [
   ['ask', 'Ask'],
+  ['quiz', 'Quiz'],
   ['summarize', 'Summarize'],
   ['documents', 'Documents'],
 ]
@@ -79,6 +81,9 @@ export default function App() {
       <main>
         <section hidden={view !== 'ask'}>
           <ChatView {...choice} model={status?.model} onAddDocuments={openDocuments} />
+        </section>
+        <section hidden={view !== 'quiz'}>
+          <QuizView {...choice} onAddDocuments={openDocuments} />
         </section>
         <section hidden={view !== 'summarize'}>
           <SummarizeView {...choice} onAddDocuments={openDocuments} />

@@ -31,11 +31,11 @@ class BM25Index:
     """In-memory keyword index over a fixed list of chunks."""
 
     def __init__(self, nodes: Sequence[BaseNode]) -> None:
-        self._nodes = list(nodes)
+        self.nodes = list(nodes)
         self._stemmer = Stemmer.Stemmer("english")
         self._stem_lock = Lock()
         self._bm25: Optional[bm25s.BM25] = None
-        tokens = self._tokenize([n.get_content() for n in self._nodes])
+        tokens = self._tokenize([n.get_content() for n in self.nodes])
         # bm25s cannot index a corpus with no usable words (e.g. only stopwords).
         if any(tokens):
             self._bm25 = bm25s.BM25()
@@ -63,13 +63,13 @@ class BM25Index:
             return []
         chosen = None
         if documents is not None:
-            chosen = np.array([node.metadata.get("source") in documents for node in self._nodes])
+            chosen = np.array([node.metadata.get("source") in documents for node in self.nodes])
         ids, scores = self._bm25.retrieve(
-            tokens, k=min(top_k, len(self._nodes)), show_progress=False, weight_mask=chosen
+            tokens, k=min(top_k, len(self.nodes)), show_progress=False, weight_mask=chosen
         )
         # A zero score means no word in common, or a document that was not chosen.
         return [
-            NodeWithScore(node=self._nodes[int(i)], score=float(s))
+            NodeWithScore(node=self.nodes[int(i)], score=float(s))
             for i, s in zip(ids[0], scores[0])
             if s > 0
         ]

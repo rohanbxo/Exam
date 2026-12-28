@@ -8,6 +8,9 @@ import type {
   QueryResponse,
   SummarizeRequest,
   SummarizeResponse,
+  QuizRequest,
+  QuizQuestion,
+  Flashcard,
   ResetResponse,
   StatusResponse,
   SessionSummary,
@@ -75,6 +78,14 @@ export async function summarize(
   signal?: AbortSignal,
 ): Promise<SummarizeResponse> {
   return requestJson<SummarizeResponse>('/summarize', jsonInit(req, signal))
+}
+
+export async function writeQuiz(req: QuizRequest): Promise<QuizQuestion[]> {
+  return (await requestJson<{ questions: QuizQuestion[] }>('/quiz', jsonInit(req))).questions
+}
+
+export async function writeFlashcards(req: QuizRequest): Promise<Flashcard[]> {
+  return (await requestJson<{ cards: Flashcard[] }>('/flashcards', jsonInit(req))).cards
 }
 
 export async function resetDocuments(): Promise<ResetResponse> {
