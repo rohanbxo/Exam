@@ -107,12 +107,16 @@ Create `.env` as above. This builds the page for you and serves the app on
 docker compose up --build
 ```
 
+### On a server
+
+To let other people use it, follow [Put Inkling on a server](docs/server.md).
+
 ## Good to know
 
 - **Keep it to yourself.** There are no accounts, so anyone who can open the app sees every
-  document and chat in it. To share it, set `SEPARATE_SPACES=true`: each browser then gets its
-  own documents, chats, notes and flashcards. Visitors share your Groq key, so they have daily
-  limits, which you can change in the settings below.
+  document and chat in it. To share it, [put it on a server](docs/server.md), where each browser
+  gets its own documents, chats, notes and flashcards. Visitors share your Groq key, so they
+  have daily limits, which you can change in the settings below.
 - **What leaves your computer.** Your documents stay in `uploads/` and `chroma_store/`. Your
   questions, and the passages needed to answer them, go to Groq.
 - **Check the answers.** A language model writes them, and the quizzes too, so they can be

@@ -1,0 +1,10 @@
+# Caddy gets the https certificate for this address by itself, and renews it.
+{$SITE_ADDRESS} {
+	encode
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "frame-ancestors 'self'"
+		-Server
+	}
+	reverse_proxy studyson:7860
+}
