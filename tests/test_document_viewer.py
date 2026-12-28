@@ -18,9 +18,9 @@ SENTENCES = [f"Fact number {i} is about topic {i * 7}." for i in range(300)]
 
 @pytest.fixture
 def client(service, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.setattr("app.main.rag_service", service)
-    monkeypatch.setattr("app.main.notes_service", NotesService(tmp_path / "notes.db"))
-    monkeypatch.setattr("app.main.settings.upload_dir", tmp_path / "uploads")
+    monkeypatch.setattr("app.main.spaces.home.rag", service)
+    monkeypatch.setattr("app.main.spaces.home.notes", NotesService(tmp_path / "notes.db"))
+    monkeypatch.setattr("app.main.spaces.home.uploads", tmp_path / "uploads")
     (tmp_path / "uploads").mkdir()
     return TestClient(app)
 

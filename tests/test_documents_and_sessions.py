@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, history_service, rag_service
+from app.main import app, spaces
 from app.services.history_service import HistoryService
 
 
@@ -20,9 +20,9 @@ def client():
 
 @pytest.fixture
 def temp_history(tmp_path, monkeypatch):
-    """Point the app's module-level history_service at a fresh temp DB for this test."""
+    """Point the app's chat history at a fresh temp DB for this test."""
     fresh = HistoryService(tmp_path / "test_history.db")
-    monkeypatch.setattr("app.main.history_service", fresh)
+    monkeypatch.setattr(spaces.home, "history", fresh)
     return fresh
 
 
@@ -30,9 +30,9 @@ def temp_history(tmp_path, monkeypatch):
 
 
 def test_delete_document_removes_from_indexed_list(client, monkeypatch):
-    monkeypatch.setattr(rag_service, "_indexed_documents", ["notes.pdf", "other.txt"])
+    monkeypatch.setattr(spaces.home.rag, "_indexed_documents", ["notes.pdf", "other.txt"])
     mock_delete = MagicMock()
-    monkeypatch.setattr(rag_service, "_collection", MagicMock(delete=mock_delete))
+    monkeypatch.setattr(spaces.home.rag, "_collection", MagicMock(delete=mock_delete))
 
     response = client.delete("/documents/notes.pdf")
 
@@ -44,7 +44,7 @@ def test_delete_document_removes_from_indexed_list(client, monkeypatch):
 
 
 def test_delete_document_404_when_not_indexed(client, monkeypatch):
-    monkeypatch.setattr(rag_service, "_indexed_documents", ["other.txt"])
+    monkeypatch.setattr(spaces.home.rag, "_indexed_documents", ["other.txt"])
 
     response = client.delete("/documents/never-uploaded.pdf")
 

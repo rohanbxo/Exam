@@ -19,10 +19,11 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Somet
 
 interface DocumentsViewProps {
   documents: string[]
+  ownSpace?: boolean
   onChange: () => Promise<void>
 }
 
-export default function DocumentsView({ documents, onChange }: DocumentsViewProps) {
+export default function DocumentsView({ documents, ownSpace, onChange }: DocumentsViewProps) {
   const { sessionId } = useSession()
   const openDocument = useViewer()
   const [uploads, setUploads] = useState<Upload[]>([])
@@ -157,6 +158,12 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
             </button>
           )}
         </div>
+        {ownSpace && (
+          <p className="quiet">
+            Other visitors can’t see these. Only this browser can open them, so clearing its cookies loses
+            them for good.
+          </p>
+        )}
         {documents.length + uploads.length === 0 && <p className="quiet">Nothing here yet.</p>}
         <ul aria-live="polite">
           {uploads.map((item) => (

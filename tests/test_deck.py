@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app, rag_service
+from app.main import app, spaces
 from app.models.schemas import Flashcard, SourceInfo
 from app.services import deck_service as deck_module
 from app.services.deck_service import DeckService
@@ -95,8 +95,8 @@ def test_due_cards_follow_the_chosen_documents_and_survive_a_restart(deck, tmp_p
 
 
 def test_the_api_hides_cards_of_removed_documents(deck, monkeypatch):
-    monkeypatch.setattr("app.main.deck_service", deck)
-    monkeypatch.setattr(rag_service, "_indexed_documents", ["bio.pdf"])
+    monkeypatch.setattr(spaces.home, "deck", deck)
+    monkeypatch.setattr(spaces.home.rag, "_indexed_documents", ["bio.pdf"])
     card, _ = deck.add([_card("a"), _card("b", "removed.pdf")])
     client = TestClient(app)
 

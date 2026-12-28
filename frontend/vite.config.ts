@@ -26,15 +26,8 @@ for (const folder of ['wasm', 'cmaps', 'standard_fonts', 'web/images']) {
 export default defineConfig({
   plugins: [react()],
   server: {
-    proxy: Object.fromEntries(
-      PROXY_PATHS.map((path) => [
-        path,
-        {
-          target: 'http://localhost:7860',
-          changeOrigin: true,
-        },
-      ]),
-    ),
+    // The host is passed on unchanged, because the server compares it with the page's address.
+    proxy: Object.fromEntries(PROXY_PATHS.map((path) => [path, { target: 'http://localhost:7860' }])),
   },
   build: {
     outDir: 'dist',

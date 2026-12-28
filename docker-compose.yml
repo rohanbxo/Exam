@@ -6,6 +6,7 @@ services:
     environment:
       - GROQ_API_KEY=${GROQ_API_KEY}
       - GROQ_MODEL=${GROQ_MODEL:-openai/gpt-oss-120b}
+      - SEPARATE_SPACES=${SEPARATE_SPACES:-false}
       - HOST=0.0.0.0
       - PORT=7860
     volumes:

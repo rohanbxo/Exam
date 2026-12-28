@@ -136,6 +136,7 @@ export interface StatusDetails {
   has_documents: boolean
   indexed_documents: string[]
   document_count: number
+  separate_spaces: boolean
 }
 
 export interface StatusResponse {

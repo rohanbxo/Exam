@@ -229,7 +229,7 @@ def test_summary_covers_only_the_chosen_documents(two_courses):
 
 
 def test_asking_only_removed_documents_is_refused(two_courses, monkeypatch):
-    monkeypatch.setattr("app.main.rag_service", two_courses)
+    monkeypatch.setattr("app.main.spaces.home.rag", two_courses)
 
     response = TestClient(app).post(
         "/stream_query", json={"question": "Mitochondria?", "documents": ["gone.txt"]}

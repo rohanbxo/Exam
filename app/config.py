@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 7860
 
+    # For a server that other people can open: each browser gets its own documents,
+    # chats, notes and flashcards. Off, there is one space for everyone.
+    separate_spaces: bool = False
+
     upload_dir: Path = Path("uploads")
     chroma_dir: Path = Path("chroma_store")
     history_db_name: str = "history.db"

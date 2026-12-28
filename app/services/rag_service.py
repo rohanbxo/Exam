@@ -6,6 +6,7 @@ from typing import AsyncGenerator, List, Optional, Sequence
 from threading import Lock
 
 import chromadb
+from chromadb.api import ClientAPI
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.llms import ChatMessage
@@ -110,12 +111,17 @@ COLLECTION = "studyson"
 
 
 class RAGService:
-    """Persistent RAG service backed by Chroma."""
+    """Persistent RAG service backed by one Chroma collection."""
 
-    def __init__(self) -> None:
-        settings.chroma_dir.mkdir(parents=True, exist_ok=True)
-        self._chroma = chromadb.PersistentClient(path=str(settings.chroma_dir))
-        self._collection = self._chroma.get_or_create_collection(COLLECTION)
+    def __init__(
+        self, collection: str = COLLECTION, chroma: Optional[ClientAPI] = None
+    ) -> None:
+        if chroma is None:
+            settings.chroma_dir.mkdir(parents=True, exist_ok=True)
+            chroma = chromadb.PersistentClient(path=str(settings.chroma_dir))
+        self.chroma = chroma
+        self._name = collection
+        self._collection = self.chroma.get_or_create_collection(self._name)
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index: Optional[VectorStoreIndex] = None
@@ -359,10 +365,10 @@ class RAGService:
 
     def reset_all(self) -> None:
         try:
-            self._chroma.delete_collection(COLLECTION)
+            self.chroma.delete_collection(self._name)
         except Exception:
             pass
-        self._collection = self._chroma.get_or_create_collection(COLLECTION)
+        self._collection = self.chroma.get_or_create_collection(self._name)
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index = None
