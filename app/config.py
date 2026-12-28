@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     # chats, notes and flashcards. Off, there is one space for everyone.
     separate_spaces: bool = False
 
+    # Limits for those visitors. Groq's free tier allows 100 requests a day for each model,
+    # so some are left for the key's owner. A follow-up question takes two.
+    visitor_daily_requests: int = 10
+    all_visitors_daily_requests: int = 70
+    visitor_max_documents: int = 10
+    # About 500 pages. Indexing more than this would keep the server busy for minutes.
+    visitor_max_characters: int = 1_000_000
+    visitor_unused_days: int = 30
+
     upload_dir: Path = Path("uploads")
     chroma_dir: Path = Path("chroma_store")
     history_db_name: str = "history.db"

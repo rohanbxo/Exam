@@ -131,12 +131,18 @@ export interface ResetResponse {
   message: string
 }
 
+export interface VisitorLimits {
+  documents: number
+  unused_days: number
+}
+
 export interface StatusDetails {
   model: string
   has_documents: boolean
   indexed_documents: string[]
   document_count: number
-  separate_spaces: boolean
+  /** Set only on a server where each visitor has their own space. */
+  visitor_limits: VisitorLimits | null
 }
 
 export interface StatusResponse {
