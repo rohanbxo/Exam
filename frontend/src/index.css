@@ -1,1 +1,533 @@
-@import './styles/global.css';
+/* An exercise book: ink on paper, a red margin line, and a highlighter. */
+:root {
+  color-scheme: light;
+  --paper: #fff;
+  --ink: #16171a;
+  --quiet: #5f636b;
+  --line: #d9dbdf;
+  --margin: #e5383b;
+  --marker: #ffe53b;
+  --error: #b3161b;
+  --sans: 'Hanken Grotesk', system-ui, sans-serif;
+  --serif: Literata, Georgia, serif;
+  --gutter: clamp(18px, 4vw, 48px);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --paper: #17181b;
+  --ink: #ecebe6;
+  --quiet: #a2a5ac;
+  --line: #383a40;
+  --margin: #c9474a;
+  --marker: #f0d733;
+  --error: #ff8f8c;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--sans);
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+h1,
+.question {
+  font: 600 clamp(1.75rem, 1.3rem + 1.6vw, 2.5rem) / 1.15 var(--serif);
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+h2 {
+  font-size: 1.125rem;
+}
+
+h3 {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+small {
+  font-size: 0.875rem;
+}
+
+ul,
+ol {
+  list-style: none;
+  padding: 0;
+}
+
+.quiet {
+  color: var(--quiet);
+}
+
+.error {
+  color: var(--error);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Controls */
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+}
+
+.link {
+  flex: none;
+  min-height: 44px;
+  padding: 0;
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.link:hover:enabled {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+input[type='url'],
+textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid var(--quiet);
+  border-radius: 4px;
+  background: var(--paper);
+}
+
+input[type='range'] {
+  flex: 1 1 160px;
+  accent-color: var(--ink);
+}
+
+/* Header */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 0 32px;
+  padding: 8px max(var(--gutter), (100% - 1120px) / 2 + var(--gutter));
+  border-bottom: 1px solid var(--line);
+}
+
+.wordmark {
+  font: 700 1.375rem var(--serif);
+  letter-spacing: -0.02em;
+}
+
+.tab {
+  min-height: 44px;
+  padding: 0 12px;
+  font-weight: 500;
+}
+
+.tab[aria-current] {
+  font-weight: 600;
+  background: linear-gradient(var(--marker) 0 0) center / 100% 28px no-repeat;
+  color: #16171a;
+}
+
+.theme {
+  margin-left: auto;
+}
+
+.offline {
+  padding: 10px var(--gutter);
+  background: var(--error);
+  color: var(--paper);
+}
+
+/* Views */
+main {
+  flex: 1;
+  min-height: 0;
+}
+
+main > section {
+  height: 100%;
+  overflow-y: auto;
+}
+
+/* Reading column, then the margin where sources sit */
+.spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  max-width: 1120px;
+  min-height: 100%;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.text {
+  max-width: 720px;
+  padding: 40px var(--gutter) 40px 0;
+}
+
+.text > h1 + *,
+.question + * {
+  margin-top: 20px;
+}
+
+.text > p + .button {
+  margin-top: 24px;
+}
+
+aside {
+  padding: 48px 0 40px 24px;
+  border-left: 2px solid var(--margin);
+  font-size: 0.875rem;
+}
+
+aside li {
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+
+.names li {
+  margin-top: 8px;
+}
+
+/* Ask */
+.chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.chat > .spread {
+  width: 100%;
+  min-height: 0;
+}
+
+.chat > .spread:nth-last-child(2) {
+  flex: 1 0 auto;
+  min-height: calc(100dvh - 160px);
+}
+
+.question {
+  font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.75rem);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: wrap;
+}
+
+mark {
+  padding: 0 0.2em;
+  margin-left: -0.2em;
+  background: var(--marker);
+  color: #16171a;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+summary {
+  display: grid;
+  gap: 4px;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary small {
+  color: var(--quiet);
+}
+
+.excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+details[open] .excerpt {
+  display: block;
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 12px var(--gutter) max(12px, env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.composer .row {
+  align-items: flex-end;
+  margin-bottom: 6px;
+}
+
+textarea {
+  display: block;
+  max-height: 30dvh;
+  resize: none;
+  field-sizing: content;
+}
+
+/* Summarize */
+.length {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.length label {
+  min-width: 9.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.length ~ * {
+  margin-top: 24px;
+}
+
+/* Documents */
+.documents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px 56px;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 40px var(--gutter);
+}
+
+.add {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+
+.drop {
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 8px;
+  min-height: 320px;
+  padding: 28px;
+  background: var(--marker);
+  color: #16171a;
+}
+
+.drop .button {
+  margin-top: 16px;
+  background: #16171a;
+  color: #fff;
+}
+
+.dragging {
+  outline: 3px dashed var(--ink);
+  outline-offset: -10px;
+}
+
+.field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.shelf > .row {
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.shelf li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.shelf li > span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.shelf small {
+  display: block;
+}
+
+/* Answers and summaries */
+.markdown {
+  font: 1.0625rem/1.65 var(--serif);
+  overflow-wrap: break-word;
+}
+
+.markdown > * + * {
+  margin-top: 0.85em;
+}
+
+.markdown :is(h1, h2, h3, h4) {
+  margin-top: 1.5em;
+  font: 600 1.25rem/1.3 var(--serif);
+  letter-spacing: 0;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown ul {
+  padding-left: 1.3em;
+  list-style: disc;
+}
+
+.markdown ol {
+  padding-left: 1.5em;
+  list-style: decimal;
+}
+
+.markdown li + li {
+  margin-top: 0.35em;
+}
+
+.markdown a {
+  color: inherit;
+}
+
+.markdown :is(code, pre) {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.markdown :not(pre) > code {
+  padding: 0.1em 0.3em;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.markdown pre {
+  padding: 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  line-height: 1.5;
+}
+
+.markdown blockquote {
+  padding-left: 1.2em;
+  color: var(--quiet);
+}
+
+.markdown table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font: 0.9375rem/1.45 var(--sans);
+}
+
+.markdown :is(th, td) {
+  padding: 8px 20px 8px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    flex-wrap: wrap;
+    padding-bottom: 0;
+  }
+
+  nav {
+    display: flex;
+    order: 1;
+    width: 100%;
+    margin-inline: -12px;
+  }
+
+  .spread,
+  .documents {
+    display: block;
+  }
+
+  .text {
+    padding: 24px 0;
+  }
+
+  aside {
+    margin-bottom: 28px;
+    padding: 0 0 0 16px;
+  }
+
+  aside:empty {
+    display: none;
+  }
+
+  .excerpt {
+    -webkit-line-clamp: 2;
+  }
+
+  .documents {
+    padding-block: 20px;
+  }
+
+  .drop {
+    min-height: 220px;
+    padding: 20px;
+  }
+
+  .shelf {
+    margin-top: 28px;
+  }
+}

@@ -1,105 +1,74 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { summarize } from '../api/client.ts'
-import { useToast } from './shared/Toast.tsx'
-import Loading from './shared/Loading.tsx'
+import type { SummarizeResponse } from '../api/types.ts'
 import MarkdownRenderer from './shared/MarkdownRenderer.tsx'
-import './summary.css'
+import NoDocuments from './shared/NoDocuments.tsx'
 
-interface SummaryResult {
-  summary: string
-  wordCount: number
-  sourceDocuments: string[]
+interface SummarizeViewProps {
+  documents: string[]
+  onAddDocuments: () => void
 }
 
-export default function SummarizeView() {
+export default function SummarizeView({ documents, onAddDocuments }: SummarizeViewProps) {
   const [maxLength, setMaxLength] = useState(500)
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [result, setResult] = useState<SummaryResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const { showToast } = useToast()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<SummarizeResponse | null>(null)
+  const [error, setError] = useState('')
 
-  const handleSubmit = useCallback(
-    async (e: FormEvent<HTMLFormElement>) => {
-      e.preventDefault()
-      setIsSubmitting(true)
-      setError(null)
-      try {
-        const res = await summarize({ max_length: maxLength })
-        setResult({
-          summary: res.summary,
-          wordCount: res.word_count,
-          sourceDocuments: res.source_documents,
-        })
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Summarization failed'
-        setError(message)
-        showToast(message, 'error')
-      } finally {
-        setIsSubmitting(false)
-      }
-    },
-    [maxLength, showToast],
-  )
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      setResult(await summarize({ max_length: maxLength }))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Summarization failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (documents.length === 0 && !result) return <NoDocuments onAdd={onAddDocuments} />
+
+  const sources = result?.source_documents ?? documents
 
   return (
-    <div className="view-container active">
-      <div className="view-header">
-        <h2 className="view-title">Document Summarization</h2>
-        <p className="view-description">Generate comprehensive summaries of your indexed content</p>
-      </div>
-
-      <div className="content-card">
-        <form className="summary-form" onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="max-length">
-              Summary Length
-            </label>
-            <div className="slider-container">
-              <input
-                type="range"
-                id="max-length"
-                className="range-slider"
-                min={100}
-                max={2000}
-                step={100}
-                value={maxLength}
-                onChange={(e) => setMaxLength(Number(e.target.value))}
-              />
-              <div className="slider-value">
-                <span>{maxLength}</span> words
-              </div>
-            </div>
-          </div>
-          <button type="submit" className="btn-primary btn-large" disabled={isSubmitting}>
-            {isSubmitting ? (
-              <>
-                <Loading />
-                <span>Generating…</span>
-              </>
-            ) : (
-              <>
-                <span>Generate Summary</span>
-                <span className="btn-arrow">✨</span>
-              </>
-            )}
+    <div className="spread">
+      <div className="text">
+        <h1>Summarize everything</h1>
+        <form className="length" onSubmit={handleSubmit}>
+          <label htmlFor="length">
+            About <b>{maxLength}</b> words
+          </label>
+          <input
+            id="length"
+            type="range"
+            min={100}
+            max={2000}
+            step={100}
+            value={maxLength}
+            onChange={(e) => setMaxLength(Number(e.target.value))}
+          />
+          <button className="button" disabled={busy}>
+            {busy ? 'Summarizing…' : result ? 'Summarize again' : 'Summarize'}
           </button>
         </form>
-
-        {error && <div className="result-message show error">{error}</div>}
-
-        {result && (
-          <div className="result-message show success summary-output">
-            <h3>Summary ({result.wordCount} words)</h3>
-            <MarkdownRenderer text={result.summary} />
-            {result.sourceDocuments.length > 0 && (
-              <p className="summary-sources">
-                <strong>Sources:</strong> {result.sourceDocuments.join(', ')}
-              </p>
-            )}
-          </div>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
         )}
+        {result && <MarkdownRenderer text={result.summary} />}
       </div>
+      <aside>
+        <h3>{result ? `${result.word_count} words from` : 'Covers'}</h3>
+        <ul className="names">
+          {sources.map((name) => (
+            <li key={name}>{name}</li>
+          ))}
+        </ul>
+      </aside>
     </div>
   )
 }
