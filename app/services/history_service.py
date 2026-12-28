@@ -101,10 +101,17 @@ class HistoryService:
         ]
 
     def list_sessions(self) -> list[dict]:
+        """All sessions, newest first. An unnamed one is titled by its first question."""
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT s.session_id, s.title, s.created_at, s.updated_at,
+                SELECT s.session_id,
+                       COALESCE(s.title, (
+                           SELECT content FROM messages
+                           WHERE session_id = s.session_id AND role = 'user'
+                           ORDER BY id LIMIT 1
+                       )) AS title,
+                       s.created_at, s.updated_at,
                        COUNT(m.id) AS message_count
                 FROM sessions s
                 LEFT JOIN messages m ON m.session_id = s.session_id

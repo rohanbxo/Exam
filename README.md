@@ -1,49 +1,123 @@
----
-title: Studyrag
-emoji: 🏃   
-colorFrom: blue
-colorTo: green
-sdk: docker
-pinned: false
----
+# Studyson
 
-# Studyson — RAG Document QA & Summarization
+Ask questions about your own notes, and see the exact passages each answer came from.
 
-A full-stack Retrieval-Augmented Generation (RAG) app for document Q&A, conversational chat, and summarization. Built with FastAPI, LlamaIndex, Groq, and a persistent Chroma vector store, with a React + Vite frontend.
+You add PDFs, Word files, text, Markdown or web pages. Studyson searches them, answers with
+a language model on [Groq](https://groq.com/), and shows the passages it used beside the
+answer, so you can check it.
 
-## Features
+![A question with its answer, and the passages it used in the margin](docs/images/ask.png)
 
-- **Multi-format ingestion** — PDF, DOCX, TXT, and Markdown files
-- **Multi-file upload** — Drop several files at once; each tracks its own progress
-- **Web scraping** — Index any HTML page (with timeout, size cap, and content-type guard)
-- **Conversational chat** — Multi-turn Q&A with per-session memory
-- **Persistent chat history** — Transcripts stored in SQLite; survives reloads and restarts
-- **Document management** — List indexed documents and delete them individually
-- **Persistent vector store** — Chroma on disk; index survives restarts
-- **Smart summarization** — Length-controlled summaries across all indexed documents
-- **Hybrid retrieval with reranking** — Dense and BM25 search, fused and then reranked by a cross-encoder ([measured below](#retrieval-quality))
-- **Source citations** — The exact chunks each answer was given, with relevance scores
-- **Real-time streaming** — Token-by-token Server-Sent Events, cancellable mid-answer
-- **Dark mode** — Follows system preference, with a manual toggle
-- **Markdown rendering** — Chat answers render with code blocks, lists, and headings
+| Your documents | Past chats | Dark mode |
+|---|---|---|
+| ![Uploaded notes shown as book covers](docs/images/documents.png) | ![A list of earlier chats with their times](docs/images/past-chats.png) | ![The same answer in dark mode](docs/images/ask-dark.png) |
 
-## Tech Stack
+<sub>The notes and answers in these pictures are examples.</sub>
 
-| Layer | Library |
-|-------|---------|
-| Web framework | FastAPI `>=0.118` |
-| RAG orchestration | LlamaIndex `>=0.14` |
-| LLM | Groq `openai/gpt-oss-120b` |
-| Embeddings | HuggingFace `BAAI/bge-small-en-v1.5` |
-| Keyword search | BM25 via `bm25s`, with stemming |
-| Reranker | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
-| Vector store | Chroma `>=0.6` (persistent) |
-| Chat history | SQLite (stdlib `sqlite3`) |
-| Document parsing | PyMuPDF · pypdf · python-docx |
-| HTTP client | httpx (async, with timeouts) |
-| Frontend | React 19 + Vite + TypeScript |
+## What it does
 
-## How Retrieval Works
+- **Answers with its sources.** Each answer lists the passages the model was given, with a
+  relevance score and your question's words highlighted.
+- **Follow-up questions.** A chat remembers what you asked before, and answers appear as they
+  are written. You can stop one halfway.
+- **Past chats.** Start a new chat, reopen an old one, or clear or delete it. Chats are saved
+  and survive a restart.
+- **Your documents.** Add several files at once, add a web page by its address, and remove
+  documents one at a time or all together.
+- **Summaries.** Get a summary of 100 to 2,000 words across what you added.
+
+## Run it on your computer
+
+You need Python 3.12, Node.js 22 and a free [Groq API key](https://console.groq.com/keys).
+These commands are for Windows PowerShell.
+
+Get the code and install it:
+
+```powershell
+git clone https://github.com/rohanbxo/exam.git
+cd exam
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+```
+
+Open `.env` and put your key after `GROQ_API_KEY=`. Then build the page, which the server
+needs before it can start:
+
+```powershell
+cd frontend
+npm ci
+npm run build
+cd ..
+New-Item static -ItemType Directory -Force
+Copy-Item frontend\dist\* static -Recurse -Force
+```
+
+Start it, then open <http://localhost:7860>:
+
+```powershell
+python -m uvicorn app.main:app --port 7860
+```
+
+The first start downloads the search models, so it takes longer.
+
+<details>
+<summary>macOS and Linux commands</summary>
+
+```bash
+git clone https://github.com/rohanbxo/exam.git
+cd exam
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+cp .env.example .env   # then add your key
+
+cd frontend
+npm ci
+npm run build
+cd ..
+mkdir -p static
+cp -r frontend/dist/* static/
+
+python -m uvicorn app.main:app --port 7860
+```
+
+</details>
+
+### With Docker
+
+Create `.env` as above, then:
+
+```
+docker compose up --build
+```
+
+This builds the page for you and serves the app on <http://localhost:7860>. Your uploads,
+search index and chats are kept in `uploads/` and `chroma_store/`.
+
+### Working on the code
+
+Run the server with `--reload`, and in a second terminal run `npm run dev` inside
+`frontend/`. That page is on <http://localhost:5173>, updates as you edit, and passes API
+calls to the server. `static/` is a build output: change `frontend/` instead.
+
+Run the tests with `python -m pytest tests`. They use stand-ins for the models, so they need
+no network. `GROQ_API_KEY` must be set, but any value works.
+
+## Built with
+
+| Part | Uses |
+|---|---|
+| Server | FastAPI, LlamaIndex |
+| Answers | Groq, `openai/gpt-oss-120b` |
+| Search | `BAAI/bge-small-en-v1.5` embeddings in Chroma, plus BM25 keyword search |
+| Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
+| Chats | SQLite |
+| Reading files | PyMuPDF, pypdf, python-docx |
+| Page | React 19, TypeScript, Vite |
+
+## How it finds the passages
 
 1. **Dense search** (bge-small in Chroma) and **BM25** each return their 20 best chunks.
    Dense search handles paraphrase; BM25 handles exact names, codes and terms.
@@ -51,10 +125,10 @@ A full-stack Retrieval-Augmented Generation (RAG) app for document Q&A, conversa
 3. A **cross-encoder** scores the top 20 against the question, and the best 4 go to the LLM.
 
 The BM25 index lives in memory and is rebuilt from Chroma on the first question after
-documents change. Summaries use dense search only, since "summarize everything" has no
-keywords to match.
+documents change. Summaries use dense search only, because "summarize everything" has no
+keywords to match, and they read the 10 best chunks rather than every page.
 
-## Retrieval Quality
+## How well it finds them
 
 Measured by running the app's own retrieval code on two public question sets. Hit@4 is the
 share of questions with a correct chunk among the 4 the LLM sees.
@@ -90,7 +164,41 @@ python -m evals.retrieval_eval scifact
 python -m evals.retrieval_eval squad --latency
 ```
 
-## API Endpoints
+### Speed
+
+Reranking is the slow step. On a 4-core CPU, finding the passages took a median of about
+0.86s per question with it and 0.02s without. Lower `RETRIEVAL_CANDIDATES` or set
+`RERANK_ENABLED=false` to trade some accuracy for speed.
+
+## Good to know
+
+- **No accounts.** Anyone who can open the app sees every document and chat in it, so run it
+  for yourself or behind your own login.
+- **Groq's free tier** allows 8,000 tokens a minute. The app tells you when you reach it and
+  how long to wait.
+- **Older uploads.** Documents added before the change to 384-token chunks keep their old
+  chunks until you upload them again.
+
+## Settings
+
+Set these in `.env`. Only the key is required.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `GROQ_API_KEY` | *(required)* | Groq API key |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq chat model |
+| `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Embedding model |
+| `MAX_FILE_SIZE` | `20971520` (20 MB) | Upload size limit |
+| `MAX_SCRAPE_BYTES` | `5242880` (5 MB) | Scrape body cap |
+| `SIMILARITY_TOP_K` | `4` | Chunks given to the LLM |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `384` / `48` | Chunk length and overlap, in tokens |
+| `HYBRID_ENABLED` | `true` | Add BM25 keyword search to dense search |
+| `RERANK_ENABLED` | `true` | Rerank candidates with the cross-encoder |
+| `RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Reranking model |
+| `RETRIEVAL_CANDIDATES` | `20` | Chunks taken from each search, and the number reranked |
+| `HISTORY_DB_NAME` | `history.db` | SQLite file inside `chroma_store/` |
+
+## API
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -108,101 +216,20 @@ python -m evals.retrieval_eval squad --latency
 | `PATCH` | `/sessions/{id}` | Rename a session |
 | `DELETE` | `/sessions/{id}` | Delete a session and its messages |
 
-## Configuration
+## Put it online
 
-Set via HF Space secrets or a `.env` file locally:
+The Dockerfile serves everything on port 7860, so it runs on any host that takes a container.
+For a [Hugging Face Space](https://huggingface.co/docs/hub/spaces-sdks-docker), create a
+Docker Space, add `GROQ_API_KEY` under **Settings → Variables and secrets**, and push this
+code to it with these lines at the very top of the Space's `README.md`:
 
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `GROQ_API_KEY` | *(required)* | Groq API key |
-| `GROQ_MODEL` | `openai/gpt-oss-120b` | Groq chat model |
-| `EMBED_MODEL` | `BAAI/bge-small-en-v1.5` | Embedding model |
-| `MAX_FILE_SIZE` | `20971520` (20 MB) | Upload size limit |
-| `MAX_SCRAPE_BYTES` | `5242880` (5 MB) | Scrape body cap |
-| `SIMILARITY_TOP_K` | `4` | Chunks given to the LLM |
-| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `384` / `48` | Chunk length and overlap, in tokens |
-| `HYBRID_ENABLED` | `true` | Add BM25 keyword search to dense search |
-| `RERANK_ENABLED` | `true` | Rerank candidates with the cross-encoder |
-| `RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Reranking model |
-| `RETRIEVAL_CANDIDATES` | `20` | Chunks taken from each search, and the number reranked |
-| `HISTORY_DB_NAME` | `history.db` | SQLite file inside `chroma_store/` |
-
-## Local Development
-
-The frontend and backend run as two processes in development. Vite proxies API
-calls to FastAPI, so the app uses same-origin relative paths in both dev and prod.
-
-```bash
-git clone <repo-url>
-cd Exam
-python -m venv .venv && source .venv/Scripts/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-cp .env.example .env  # add your GROQ_API_KEY
-
-# terminal 1 — backend
-uvicorn app.main:app --reload --port 7860
-
-# terminal 2 — frontend (http://localhost:5173)
-cd frontend && npm install && npm run dev
+```yaml
+---
+title: Studyson
+sdk: docker
+app_port: 7860
+---
 ```
 
-To serve the built frontend directly from FastAPI (no Vite process), build it
-into `static/` first:
-
-```bash
-cd frontend && npm run build && cp -r dist/* ../static/
-```
-
-> `static/` is a build artifact and is gitignored — it is always regenerated
-> from `frontend/`, never edited by hand.
-
-### Tests
-
-```bash
-pytest tests/ -v
-```
-
-Covers retrieval, document deletion and chat history. The tests use fakes in place of
-the LLM and models, so they need no network access. `GROQ_API_KEY` must be set, but any
-value works.
-
-## Docker
-
-```bash
-docker compose up --build
-```
-
-The Dockerfile is a multi-stage build: a Node stage compiles the React app, and
-the Python stage copies the output into `static/`. Volumes persist `uploads/`,
-`chroma_store/` (which also holds `history.db`), and the HuggingFace model cache.
-
-## Deploying on Hugging Face Spaces
-
-1. Push this repo to GitHub
-2. Go to [huggingface.co](https://huggingface.co) → your profile → **New Space**
-3. Select **Docker** SDK, link your GitHub repo
-4. Add `GROQ_API_KEY` under **Settings → Variables and secrets**
-5. The Space auto-builds and serves on port 7860
-
-> **Note:** The Chroma store, chat history, and uploads persist within the Space
-> filesystem but are wiped on a factory reset.
-
-## Performance Notes
-
-- `/stream_query` searches once and cites the chunks the answer was given, with no
-  second search or LLM call for sources.
-- The embedding and reranking models are warmed at application startup, so the first
-  user request doesn't pay the model-load cost.
-- Reranking is the slow step. On a 4-core CPU, retrieval took a median of about 0.86s per
-  question with it and 0.02s without. Lower `RETRIEVAL_CANDIDATES` or set
-  `RERANK_ENABLED=false` to trade some accuracy for speed.
-- Documents indexed before the change to 384-token chunks keep their old chunks until
-  they are uploaded again.
-
-## Acknowledgments
-
-- [LlamaIndex](https://www.llamaindex.ai/)
-- [Groq](https://groq.com/)
-- [Chroma](https://www.trychroma.com/)
-- [FastAPI](https://fastapi.tiangolo.com/)
-- [Vite](https://vite.dev/)
+A Space's own disk is cleared when it restarts, so documents and chats there don't last
+unless you add storage. There are no accounts, so keep the Space private.

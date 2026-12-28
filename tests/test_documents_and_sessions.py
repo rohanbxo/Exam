@@ -90,3 +90,14 @@ def test_list_sessions_returns_recently_updated_first(tmp_path):
     sessions = service.list_sessions()
     assert sessions[0]["session_id"] == "newer"
     assert sessions[0]["message_count"] == 1
+
+
+def test_unnamed_session_is_titled_by_its_first_question(tmp_path):
+    service = HistoryService(tmp_path / "titles.db")
+    service.add_message("s1", "user", "What is osmosis?")
+    service.add_message("s1", "assistant", "Water moving across a membrane.")
+    service.add_message("s1", "user", "Give an example")
+    assert service.list_sessions()[0]["title"] == "What is osmosis?"
+
+    service.rename_session("s1", "Biology")
+    assert service.list_sessions()[0]["title"] == "Biology"

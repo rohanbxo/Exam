@@ -202,13 +202,15 @@ async def stream_query(request: QueryRequest):
         try:
             yield f"data: {json.dumps({'session_id': session_id})}\n\n"
 
+            history: list[dict] = []
             try:
+                history = await asyncio.to_thread(history_service.get_messages, session_id)
                 await asyncio.to_thread(history_service.add_message, session_id, "user", request.question)
             except Exception:
                 logger.exception("Failed to persist user message for session %s", session_id)
 
             answer_parts: list[str] = []
-            tokens, sources = await rag_service.stream_query(request.question, session_id)
+            tokens, sources = await rag_service.stream_query(request.question, session_id, history)
             async for token in tokens:
                 answer_parts.append(token)
                 yield f"data: {json.dumps({'token': token})}\n\n"

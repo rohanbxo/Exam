@@ -159,6 +159,15 @@ def test_stream_query_returns_tokens_and_the_chunks_used(service):
     assert [s.file_name for s in sources] == ["bio.txt"]
 
 
+def test_a_reopened_chat_remembers_its_recent_messages(service):
+    service.add_document("Mitochondria produce ATP.", "bio.txt")
+    transcript = [{"role": "user", "content": f"question {i}"} for i in range(12)]
+
+    engine = service._get_chat_engine("saved", transcript)
+
+    assert [m.content for m in engine.chat_history] == [f"question {i}" for i in range(2, 12)]
+
+
 def test_query_returns_the_chunks_used(service):
     service.add_document("Mitochondria produce ATP.", "bio.txt")
 
