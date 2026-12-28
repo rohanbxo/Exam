@@ -1,0 +1,22 @@
+# Runs the simple web version on Render's free plan. See docs/web-version.md.
+services:
+  - type: web
+    name: inkling
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: .
+    healthCheckPath: /status
+    envVars:
+      # Render asks for these three. They are never stored in this repository.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+      - key: MAX_FILE_SIZE
+        value: "10485760" # 10 MB
+      - key: VISITOR_MAX_CHARACTERS
+        value: "500000" # about 250 pages

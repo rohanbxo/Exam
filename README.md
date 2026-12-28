@@ -107,6 +107,12 @@ Create `.env` as above. This builds the page for you and serves the app on
 docker compose up --build
 ```
 
+## Two versions
+
+What you install above is the full version. There is also a simple web version, which fits on a
+free server so that other people can try Inkling. It can't read scans, and it forgets documents
+when nobody is using it. [How to put it online](docs/web-version.md).
+
 ## Good to know
 
 - **Keep it to yourself.** There are no accounts, so anyone who can open the app sees every
@@ -157,6 +163,7 @@ rest.
 | `ALL_VISITORS_DAILY_REQUESTS` | `70` | The same for all visitors together. The rest of Groq's 100 are left for you |
 | `VISITOR_MAX_DOCUMENTS` | `10` | How many documents each visitor can keep |
 | `VISITOR_UNUSED_DAYS` | `30` | A space is deleted after this many days without a visit |
+| `WEB_VERSION` | `false` | `true` runs the simple [web version](docs/web-version.md), which needs the two `CLOUDFLARE_` settings |
 | `MAX_FILE_SIZE` | `20971520` (20 MB) | The largest file you can add |
 | `MAX_SCANNED_PAGES` | `100` | The most scanned pages in one file |
 | `RERANK_ENABLED` | `true` | `false` makes search faster and less accurate |

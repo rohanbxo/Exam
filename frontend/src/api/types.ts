@@ -12,6 +12,8 @@ export interface SourceInfo {
 export interface UploadDetails {
   filename: string
   text_length: number
+  /** Scanned pages the web version left out. */
+  skipped_pages?: number
   indexed_documents: string[]
 }
 
@@ -141,6 +143,9 @@ export interface StatusDetails {
   has_documents: boolean
   indexed_documents: string[]
   document_count: number
+  /** The simple version, which can’t read scans and forgets documents when it sleeps. */
+  web_version: boolean
+  max_file_mb: number
   /** Set only on a server where each visitor has their own space. */
   visitor_limits: VisitorLimits | null
 }

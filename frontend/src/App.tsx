@@ -19,6 +19,9 @@ const VIEWS: [ViewId, string][] = [
 ]
 
 const STATUS_POLL_INTERVAL_MS = 30000
+// A free server stays awake while it is being asked. A tab left open in the background may do
+// that for a while, so its documents aren't forgotten, but not for days.
+const HIDDEN_POLL_LIMIT_MS = 60 * 60 * 1000
 
 export default function App() {
   const [view, setView] = useState<ViewId | null>(null)
@@ -42,8 +45,19 @@ export default function App() {
 
   useEffect(() => {
     refreshStatus()
-    const interval = setInterval(refreshStatus, STATUS_POLL_INTERVAL_MS)
-    return () => clearInterval(interval)
+    let hiddenSince = 0
+    const interval = setInterval(() => {
+      if (!hiddenSince || Date.now() - hiddenSince < HIDDEN_POLL_LIMIT_MS) refreshStatus()
+    }, STATUS_POLL_INTERVAL_MS)
+    const handleVisibility = () => {
+      hiddenSince = document.hidden ? Date.now() : 0
+      if (!document.hidden) refreshStatus()
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [refreshStatus])
 
   const documents = status?.indexed_documents ?? []
@@ -95,7 +109,7 @@ export default function App() {
           <SummarizeView {...choice} onAddDocuments={openDocuments} />
         </section>
         <section hidden={view !== 'documents'}>
-          <DocumentsView documents={documents} limits={status?.visitor_limits} onChange={refreshStatus} />
+          <DocumentsView documents={documents} status={status} onChange={refreshStatus} />
         </section>
       </main>
     </ViewerProvider>

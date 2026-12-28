@@ -40,11 +40,11 @@ from app.models.schemas import (
     SummarizeRequest,
     SummaryResponse,
 )
+from app.services import cloudflare, groq_budget
 from app.services.limits import LimitReached, network
 from app.services.quiz_service import QuizError
 from app.services.spaces import Space, Spaces, is_key, new_key
 from app.utils.document_processor import (
-    ALLOWED_EXTENSIONS,
     IMAGE_EXTENSIONS,
     DocumentProcessor,
     TooMuchError,
@@ -65,8 +65,12 @@ async def lifespan(_: FastAPI):
     await asyncio.to_thread(spaces.home.rag.warm_up)
     logger.info(
         "Models warm | embed_model=%s | rerank_model=%s",
-        settings.embed_model,
-        settings.rerank_model if settings.rerank_enabled else "off",
+        cloudflare.EMBED_MODEL if settings.web_version else settings.embed_model,
+        cloudflare.RERANK_MODEL
+        if settings.web_version
+        else settings.rerank_model
+        if settings.rerank_enabled
+        else "off",
     )
 
     cleaning = asyncio.create_task(_remove_unused_spaces()) if settings.separate_spaces else None
@@ -104,10 +108,10 @@ MAX_REQUEST = 1024 * 1024
 UPLOAD_WRAPPING = 100 * 1024
 
 # Visitors can't add anything once the disk has less than this left.
-MIN_FREE_DISK = 2 * 1024**3
+MIN_FREE_DISK = (0.2 if settings.web_version else 2) * 1024**3
 
 # Visitors' documents being read at the same time. The rest wait, so the server stays usable.
-reading = asyncio.Semaphore(2)
+reading = asyncio.Semaphore(1 if settings.web_version else 2)
 
 SPACE_COOKIE = "inkling_space"
 SPACE_COOKIE_AGE = 365 * 24 * 60 * 60  # seconds
@@ -157,12 +161,18 @@ async def limit_reached(_: Request, reached: LimitReached):
 
 
 def _address(request: Request) -> str:
-    return network(request.client.host if request.client else "")
+    address = request.client.host if request.client else ""
+    if settings.web_version:
+        # Render is behind Cloudflare, which sets this itself. Visitors can add their own
+        # addresses to the usual header, X-Forwarded-For.
+        address = request.headers.get("cf-connecting-ip", address)
+    return network(address)
 
 
 async def _use_model(space: Space, http: Request, requests: int = 1) -> None:
     """Count requests to Groq towards the visitor's limit, before sending them."""
     if space.name:
+        groq_budget.check(requests)
         await asyncio.to_thread(
             spaces.limits.use_model, space.name, _address(http), requests
         )
@@ -244,7 +254,7 @@ async def upload_document(space: CurrentSpace, http: Request, file: UploadFile =
     if not file.filename or not doc_processor.validate_file_type(file.filename):
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported file type. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
+            detail=f"Unsupported file type. Allowed: {', '.join(sorted(doc_processor.allowed_extensions()))}",
         )
 
     if file.size and file.size > settings.max_file_size:
@@ -270,7 +280,14 @@ async def upload_document(space: CurrentSpace, http: Request, file: UploadFile =
                 raise HTTPException(status_code=400, detail="File exceeds size limit")
             unread.write_bytes(content)
 
-            pages = await doc_processor.extract_pages(unread)
+            found = await doc_processor.extract_pages(unread)
+            pages = [page for page in found if page.text]
+            skipped = sum(page.unread for page in found)
+            if not pages and skipped:
+                raise HTTPException(
+                    status_code=400,
+                    detail="This looks like a scan. The web version can only read typed text.",
+                )
             if not pages:
                 raise HTTPException(status_code=400, detail="No readable text in this file")
             _check_length(space, sum(len(page.text) for page in pages))
@@ -283,6 +300,7 @@ async def upload_document(space: CurrentSpace, http: Request, file: UploadFile =
             message=f"Document '{safe_name}' indexed successfully",
             details={
                 "filename": safe_name,
+                "skipped_pages": skipped,
                 "text_length": sum(len(page.text) for page in pages),
                 "indexed_documents": space.rag.get_indexed_documents(),
             },
@@ -438,6 +456,8 @@ def _require_documents(space: Space, chosen: list[str] | None) -> None:
 
 def _rate_limit_detail(exc: Exception) -> str | None:
     """Return a readable message if this is a provider rate-limit error."""
+    if isinstance(exc, LimitReached):
+        return str(exc)
     text = str(exc)
     if "rate_limit_exceeded" not in text and "429" not in text:
         return None
@@ -633,6 +653,8 @@ async def get_status(space: SpaceOrNone, request: Request, response: Response):
         details={
             "model": settings.groq_model,
             "has_documents": space is not None and space.rag.has_documents(),
+            "web_version": settings.web_version,
+            "max_file_mb": settings.max_file_size // (1024 * 1024),
             "visitor_limits": {
                 "documents": settings.visitor_max_documents,
                 "unused_days": settings.visitor_unused_days,
