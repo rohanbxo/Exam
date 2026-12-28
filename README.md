@@ -233,3 +233,7 @@ app_port: 7860
 
 A Space's own disk is cleared when it restarts, so documents and chats there don't last
 unless you add storage. There are no accounts, so keep the Space private.
+
+## Licence
+
+[MIT](LICENSE)
