@@ -21,6 +21,8 @@ has a free tier.
   numbers. Click one to open the document there, with the passage highlighted.
 - **Highlight to explain.** Select something confusing in a document, and Inkling explains it
   in the margin.
+- **Notes beside the document.** Write your own points while you read, or copy a line in with
+  its page number. They save as you type and stay with that document.
 - **Quizzes.** Multiple-choice questions from your notes, marked with the page each answer came
   from. You can retry only the ones you got wrong.
 - **Flashcards that come back.** A card you know returns after 1, 3, 7, 14, 30, then 60 days.

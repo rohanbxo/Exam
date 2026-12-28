@@ -23,6 +23,7 @@ from app.models.schemas import (
     ExplainRequest,
     FinalResponse,
     FlashcardResponse,
+    NotesRequest,
     QueryRequest,
     QuizRequest,
     QuizResponse,
@@ -38,6 +39,7 @@ from app.models.schemas import (
 )
 from app.services.deck_service import DeckService
 from app.services.history_service import HistoryService
+from app.services.notes_service import NotesService
 from app.services.quiz_service import QuizError, QuizService
 from app.services.rag_service import RAGService
 from app.utils.document_processor import (
@@ -89,6 +91,7 @@ quiz_service = QuizService(rag_service)
 doc_processor = DocumentProcessor()
 history_service = HistoryService(settings.chroma_dir / settings.history_db_name)
 deck_service = DeckService(settings.chroma_dir / settings.history_db_name)
+notes_service = NotesService(settings.chroma_dir / settings.history_db_name)
 
 app.mount("/assets", StaticFiles(directory="static/assets"), name="assets")
 
@@ -204,7 +207,15 @@ async def get_document_text(name: str):
     return DocumentText(
         pages=[DocumentPage(number=p.number, text=p.text, scanned=p.scanned) for p in pages],
         has_file=_viewable_file(name) is not None,
+        notes=await asyncio.to_thread(notes_service.get, name),
     )
+
+
+@app.put("/documents/notes", response_model=StatusResponse)
+async def save_notes(request: NotesRequest):
+    _require_document(request.document)
+    await asyncio.to_thread(notes_service.save, request.document, request.text)
+    return StatusResponse(status="success", message="Notes saved")
 
 
 @app.get("/documents/file")

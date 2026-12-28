@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from llama_index.core import Settings
 
 from app.main import app
+from app.services.notes_service import NotesService
 from app.services.rag_service import _around
 from app.utils.document_processor import Page
 from tests.test_retrieval import service  # noqa: F401  (fixture)
@@ -18,6 +19,7 @@ SENTENCES = [f"Fact number {i} is about topic {i * 7}." for i in range(300)]
 @pytest.fixture
 def client(service, tmp_path, monkeypatch):  # noqa: F811
     monkeypatch.setattr("app.main.rag_service", service)
+    monkeypatch.setattr("app.main.notes_service", NotesService(tmp_path / "notes.db"))
     monkeypatch.setattr("app.main.settings.upload_dir", tmp_path / "uploads")
     (tmp_path / "uploads").mkdir()
     return TestClient(app)
@@ -114,3 +116,23 @@ def test_a_rate_limit_is_explained(client, service, monkeypatch):  # noqa: F811
     response = client.post("/documents/explain", json={"document": "bio.pdf", "text": "Some"})
 
     assert "about 12s" in _events(response)[0]["error"]
+
+
+def test_notes_are_saved_with_their_document_and_survive_its_removal(client, service):  # noqa: F811
+    def notes(name):
+        return client.get("/documents/text", params={"name": name}).json()["notes"]
+
+    service.add_document("Some text.", "bio.pdf")
+    service.add_document("Other text.", "dbms.pdf")
+    assert notes("bio.pdf") == ""
+
+    for text in ("ATP", "ATP = energy\n\u0939\u093f"):
+        client.put("/documents/notes", json={"document": "bio.pdf", "text": text})
+    assert notes("bio.pdf") == "ATP = energy\n\u0939\u093f"
+    assert notes("dbms.pdf") == ""
+
+    client.delete("/documents/bio.pdf")
+    response = client.put("/documents/notes", json={"document": "bio.pdf", "text": "x"})
+    assert response.status_code == 404
+    service.add_document("Some text.", "bio.pdf")
+    assert notes("bio.pdf") == "ATP = energy\n\u0939\u093f"
