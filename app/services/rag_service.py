@@ -5,11 +5,11 @@ from threading import Lock
 import chromadb
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
-from llama_index.core.chat_engine.types import BaseChatEngine
 from llama_index.core.llms import ChatMessage
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.schema import NodeWithScore
+from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.core.vector_stores.utils import metadata_dict_to_node
 from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.groq import Groq
@@ -55,13 +55,24 @@ def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
     ]
 
 
-# Earlier messages given back to the model when a saved chat is reopened. Kept
-# short for the same reason as summarize_top_k: Groq's free-tier token budget.
-RESTORED_MESSAGES = 10
+# Earlier messages of a chat given to the model with each question. Kept short
+# for the same reason as summarize_top_k: Groq's free-tier token budget.
+HISTORY_MESSAGES = 10
+
+
+def _only(documents: Optional[Sequence[str]]) -> Optional[MetadataFilters]:
+    """A Chroma filter for the named documents, or None to search all of them."""
+    if documents is None:
+        return None
+    return MetadataFilters(
+        filters=[
+            MetadataFilter(key="source", value=list(documents), operator=FilterOperator.IN)
+        ]
+    )
 
 
 class RAGService:
-    """Persistent, multi-session RAG service backed by Chroma."""
+    """Persistent RAG service backed by Chroma."""
 
     def __init__(self) -> None:
         settings.chroma_dir.mkdir(parents=True, exist_ok=True)
@@ -70,7 +81,6 @@ class RAGService:
         self._vector_store = ChromaVectorStore(chroma_collection=self._collection)
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index: Optional[VectorStoreIndex] = None
-        self._chat_engines: dict[str, BaseChatEngine] = {}
         self._bm25: Optional[BM25Index] = None
         self._bm25_lock = Lock()
         self._indexed_documents: list[str] = self._load_indexed_documents()
@@ -109,14 +119,19 @@ class RAGService:
         with self._bm25_lock:
             self._bm25 = None
 
-    def build_retriever(self, top_k: Optional[int] = None) -> HybridRetriever:
+    def build_retriever(
+        self, top_k: Optional[int] = None, documents: Optional[Sequence[str]] = None
+    ) -> HybridRetriever:
         index = self._ensure_index()
         return HybridRetriever(
-            dense=index.as_retriever(similarity_top_k=settings.retrieval_candidates),
+            dense=index.as_retriever(
+                similarity_top_k=settings.retrieval_candidates, filters=_only(documents)
+            ),
             get_bm25=self._get_bm25 if settings.hybrid_enabled else None,
             reranker=_reranker if settings.rerank_enabled else None,
             candidates=settings.retrieval_candidates,
             top_k=top_k or settings.similarity_top_k,
+            documents=documents,
         )
 
     def add_document(self, text: str, source_name: str) -> None:
@@ -149,7 +164,6 @@ class RAGService:
         self._invalidate_bm25()
         if source_name not in self._indexed_documents:
             self._indexed_documents.append(source_name)
-        self._chat_engines.clear()
 
     def warm_up(self) -> None:
         """Initialize the LLM/embedding models ahead of the first request."""
@@ -161,61 +175,59 @@ class RAGService:
         self._collection.delete(where={"source": source_name})
         self._invalidate_bm25()
         self._indexed_documents = [d for d in self._indexed_documents if d != source_name]
-        self._chat_engines.clear()
         self._index = None
 
-    def _get_chat_engine(self, session_id: str, history: Sequence[dict] = ()) -> BaseChatEngine:
-        engine = self._chat_engines.get(session_id)
-        if engine is None:
-            engine = CondensePlusContextChatEngine.from_defaults(
-                retriever=self.build_retriever(),
-                chat_history=[
-                    ChatMessage(role=m["role"], content=m["content"])
-                    for m in history[-RESTORED_MESSAGES:]
-                ],
-            )
-            self._chat_engines[session_id] = engine
-        return engine
-
     async def stream_query(
-        self, question: str, session_id: str, history: Sequence[dict] = ()
+        self,
+        question: str,
+        history: Sequence[dict] = (),
+        documents: Optional[Sequence[str]] = None,
     ) -> tuple[AsyncGenerator[str, None], List[SourceInfo]]:
         """Start an answer. Returns its token stream and the chunks it is based on.
 
         Retrieval has finished by the time this returns, so the sources are the
         exact chunks the model was given, not the result of a second search.
-        `history` is the saved transcript, used when this chat is not in memory.
+        `history` is the saved transcript of the chat before this question.
         """
         if not self.has_documents():
             raise ValueError("No documents indexed.")
-        engine = self._get_chat_engine(session_id, history)
+        engine = CondensePlusContextChatEngine.from_defaults(
+            retriever=self.build_retriever(documents=documents),
+            chat_history=[
+                ChatMessage(role=m["role"], content=m["content"])
+                for m in history[-HISTORY_MESSAGES:]
+            ],
+        )
         response = await engine.astream_chat(question)
         return response.async_response_gen(), _to_sources(response.source_nodes)
 
-    async def query(self, question: str) -> tuple[str, List[SourceInfo]]:
+    async def query(
+        self, question: str, documents: Optional[Sequence[str]] = None
+    ) -> tuple[str, List[SourceInfo]]:
         if not self.has_documents():
             raise ValueError("No documents indexed.")
-        query_engine = RetrieverQueryEngine.from_args(self.build_retriever())
+        query_engine = RetrieverQueryEngine.from_args(self.build_retriever(documents=documents))
         response = await query_engine.aquery(question)
         return str(response), _to_sources(response.source_nodes)
 
-    async def summarize(self, max_length: int = 500) -> str:
+    async def summarize(
+        self, max_length: int = 500, documents: Optional[Sequence[str]] = None
+    ) -> str:
         if not self.has_documents():
             raise ValueError("No documents indexed.")
         index = self._ensure_index()
         # Plain dense search: "summarize everything" has no keywords to match and
         # nothing for a question/passage reranker to judge.
-        query_engine = index.as_query_engine(similarity_top_k=settings.summarize_top_k)
+        query_engine = index.as_query_engine(
+            similarity_top_k=settings.summarize_top_k, filters=_only(documents)
+        )
         prompt = (
-            f"Provide a comprehensive summary of all indexed documents in approximately "
+            f"Provide a comprehensive summary of the documents in approximately "
             f"{max_length} words. Cover the main ideas, key arguments, and important details. "
             f"Use clear paragraphs."
         )
         response = await query_engine.aquery(prompt)
         return str(response)
-
-    def reset_session(self, session_id: str) -> None:
-        self._chat_engines.pop(session_id, None)
 
     def reset_all(self) -> None:
         try:
@@ -227,7 +239,6 @@ class RAGService:
         self._storage = StorageContext.from_defaults(vector_store=self._vector_store)
         self._index = None
         self._invalidate_bm25()
-        self._chat_engines.clear()
         self._indexed_documents = []
 
     def get_indexed_documents(self) -> List[str]:

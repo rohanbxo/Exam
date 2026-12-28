@@ -178,6 +178,13 @@ def _resolve_session(session_id: str | None) -> str:
     return session_id or str(uuid.uuid4())
 
 
+def _require_documents(chosen: list[str] | None) -> None:
+    if not rag_service.has_documents():
+        raise HTTPException(status_code=400, detail="No documents indexed. Please upload a document first.")
+    if chosen and not set(chosen) & set(rag_service.get_indexed_documents()):
+        raise HTTPException(status_code=400, detail="The chosen documents have been removed. Choose others.")
+
+
 def _rate_limit_detail(exc: Exception) -> str | None:
     """Return a readable message if this is a provider rate-limit error."""
     text = str(exc)
@@ -193,8 +200,7 @@ def _rate_limit_detail(exc: Exception) -> str | None:
 
 @app.post("/stream_query")
 async def stream_query(request: QueryRequest):
-    if not rag_service.has_documents():
-        raise HTTPException(status_code=400, detail="No documents indexed. Please upload a document first.")
+    _require_documents(request.documents)
 
     session_id = _resolve_session(request.session_id)
 
@@ -210,7 +216,9 @@ async def stream_query(request: QueryRequest):
                 logger.exception("Failed to persist user message for session %s", session_id)
 
             answer_parts: list[str] = []
-            tokens, sources = await rag_service.stream_query(request.question, session_id, history)
+            tokens, sources = await rag_service.stream_query(
+                request.question, history, request.documents
+            )
             async for token in tokens:
                 answer_parts.append(token)
                 yield f"data: {json.dumps({'token': token})}\n\n"
@@ -253,10 +261,9 @@ async def stream_query(request: QueryRequest):
 
 @app.post("/query", response_model=FinalResponse)
 async def query(request: QueryRequest):
-    if not rag_service.has_documents():
-        raise HTTPException(status_code=400, detail="No documents indexed. Please upload a document first.")
+    _require_documents(request.documents)
     try:
-        answer, sources = await rag_service.query(request.question)
+        answer, sources = await rag_service.query(request.question, request.documents)
         return FinalResponse(final_answer=answer, sources=sources)
     except Exception as e:
         logger.exception("Query failed")
@@ -265,14 +272,17 @@ async def query(request: QueryRequest):
 
 @app.post("/summarize", response_model=SummaryResponse)
 async def summarize(request: SummarizeRequest):
-    if not rag_service.has_documents():
-        raise HTTPException(status_code=400, detail="No documents indexed. Please upload a document first.")
+    _require_documents(request.documents)
     try:
-        summary = await rag_service.summarize(max_length=request.max_length)
+        summary = await rag_service.summarize(request.max_length, request.documents)
         return SummaryResponse(
             summary=summary,
             word_count=len(summary.split()),
-            source_documents=rag_service.get_indexed_documents(),
+            source_documents=[
+                name
+                for name in rag_service.get_indexed_documents()
+                if request.documents is None or name in request.documents
+            ],
         )
     except Exception as e:
         logger.exception("Summarize failed")
@@ -334,7 +344,6 @@ async def rename_session(session_id: str, request: RenameSessionRequest):
 @app.delete("/sessions/{session_id}", response_model=StatusResponse)
 async def delete_session(session_id: str):
     await asyncio.to_thread(history_service.delete_session, session_id)
-    rag_service.reset_session(session_id)
     return StatusResponse(status="success", message="Session deleted")
 
 

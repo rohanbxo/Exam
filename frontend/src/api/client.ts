@@ -124,9 +124,10 @@ export async function deleteSession(sessionId: string): Promise<ResetResponse> {
 export async function* streamQuery(
   question: string,
   sessionId?: string,
+  documents?: string[],
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
-  const body: StreamQueryRequest = { question, session_id: sessionId }
+  const body: StreamQueryRequest = { question, session_id: sessionId, documents }
 
   const response = await fetch('/stream_query', {
     method: 'POST',

@@ -27,6 +27,8 @@ passages it used beside the answer, so you can check it.
   and survive a restart.
 - **Your documents.** Add several files at once, add a web page by its address, and remove
   documents one at a time or all together.
+- **Choose what to use.** Tick the documents a question or summary should cover, such as only
+  your database notes. You can change it in the middle of a chat.
 - **Summaries.** Get a summary of 100 to 2,000 words across what you added.
 
 ## Run it on your computer

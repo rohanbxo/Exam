@@ -204,6 +204,78 @@ input[type='range'] {
   animation: bob 0.9s ease-in-out infinite alternate;
 }
 
+/* Choosing documents: an unticked book fades and lies back */
+.picker {
+  padding: 0;
+  border: 0;
+}
+
+.picker legend {
+  float: left;
+  padding: 11px 16px 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.picker li {
+  margin: 0;
+}
+
+.picker label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 58px;
+  cursor: pointer;
+}
+
+.picker input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+
+.picker label span:last-child {
+  overflow-wrap: anywhere;
+}
+
+.picker .book {
+  transition: transform 0.15s ease-out;
+}
+
+.picker input:not(:checked) ~ .book {
+  opacity: 0.35;
+  transform: rotate(-8deg) scale(0.9);
+}
+
+.picker input:not(:checked) ~ span:last-child {
+  color: var(--quiet);
+}
+
+aside * + .picker {
+  margin-top: 28px;
+}
+
+.composer .picker {
+  max-height: 40dvh;
+  margin-bottom: 12px;
+  overflow-y: auto;
+  font-size: 0.875rem;
+}
+
+.composer .picker ul {
+  display: grid;
+  clear: both;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 24px;
+}
+
+.composer small .link {
+  margin-left: 12px;
+  text-decoration: underline;
+}
+
 /* Sticky page flags cross the margin line */
 aside ol > li {
   position: relative;

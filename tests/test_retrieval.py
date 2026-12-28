@@ -4,10 +4,12 @@ import asyncio
 import hashlib
 
 import pytest
+from fastapi.testclient import TestClient
 from llama_index.core import MockEmbedding, Settings
 from llama_index.core.llms import MockLLM
 from llama_index.core.schema import NodeWithScore, TextNode
 
+from app.main import app
 from app.services import rag_service as rag_module
 from app.services.rag_service import RAGService
 from app.services.retrieval import (
@@ -150,7 +152,7 @@ def test_stream_query_returns_tokens_and_the_chunks_used(service):
     service.add_document("Mitochondria produce ATP.", "bio.txt")
 
     async def run():
-        tokens, sources = await service.stream_query("What makes ATP?", "s1")
+        tokens, sources = await service.stream_query("What makes ATP?")
         return "".join([t async for t in tokens]), sources
 
     answer, sources = asyncio.run(run())
@@ -159,13 +161,17 @@ def test_stream_query_returns_tokens_and_the_chunks_used(service):
     assert [s.file_name for s in sources] == ["bio.txt"]
 
 
-def test_a_reopened_chat_remembers_its_recent_messages(service):
+def test_the_model_is_given_the_chats_recent_messages(service):
     service.add_document("Mitochondria produce ATP.", "bio.txt")
-    transcript = [{"role": "user", "content": f"question {i}"} for i in range(12)]
+    transcript = [{"role": "user", "content": f"question {i}."} for i in range(12)]
 
-    engine = service._get_chat_engine("saved", transcript)
+    async def run():
+        tokens, _ = await service.stream_query("What makes ATP?", transcript)
+        return "".join([t async for t in tokens])
 
-    assert [m.content for m in engine.chat_history] == [f"question {i}" for i in range(2, 12)]
+    answer = asyncio.run(run())  # MockLLM echoes its prompt
+
+    assert [i for i in range(12) if f"question {i}." in answer] == list(range(2, 12))
 
 
 def test_query_returns_the_chunks_used(service):
@@ -174,3 +180,60 @@ def test_query_returns_the_chunks_used(service):
     _, sources = asyncio.run(service.query("What makes ATP?"))
 
     assert [s.file_name for s in sources] == ["bio.txt"]
+
+
+# --- Choosing documents ------------------------------------------------------
+
+
+@pytest.fixture
+def two_courses(service):
+    service.add_document("Mitochondria produce ATP.", "bio.txt")
+    service.add_document("Mitochondria appear in this exam question.", "exam.txt")
+    return service
+
+
+@pytest.mark.parametrize("hybrid", [True, False])
+def test_only_the_chosen_documents_are_searched(two_courses, monkeypatch, hybrid):
+    monkeypatch.setattr(rag_module.settings, "hybrid_enabled", hybrid)
+
+    def search(documents):
+        found = two_courses.build_retriever(documents=documents).retrieve("mitochondria")
+        return sorted(n.metadata["source"] for n in found)
+
+    assert search(["bio.txt"]) == ["bio.txt"]
+    assert search(["bio.txt", "exam.txt"]) == ["bio.txt", "exam.txt"]
+    assert search(None) == ["bio.txt", "exam.txt"]
+
+
+def test_the_choice_can_change_in_the_middle_of_a_chat(two_courses):
+    history = [
+        {"role": "user", "content": "What is in my exam notes?"},
+        {"role": "assistant", "content": "A question on mitochondria."},
+    ]
+
+    async def ask(documents):
+        tokens, sources = await two_courses.stream_query("Mitochondria?", history, documents)
+        return "".join([t async for t in tokens]), [s.file_name for s in sources]
+
+    for name in ("exam.txt", "bio.txt"):
+        answer, sources = asyncio.run(ask([name]))
+        assert sources == [name]
+        assert "A question on mitochondria." in answer  # MockLLM echoes its prompt
+
+
+def test_summary_covers_only_the_chosen_documents(two_courses):
+    summary = asyncio.run(two_courses.summarize(100, ["bio.txt"]))
+
+    assert "produce ATP" in summary
+    assert "exam question" not in summary
+
+
+def test_asking_only_removed_documents_is_refused(two_courses, monkeypatch):
+    monkeypatch.setattr("app.main.rag_service", two_courses)
+
+    response = TestClient(app).post(
+        "/stream_query", json={"question": "Mitochondria?", "documents": ["gone.txt"]}
+    )
+
+    assert response.status_code == 400
+    assert "removed" in response.json()["detail"]
