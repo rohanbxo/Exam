@@ -12,13 +12,12 @@ jobs:
           sudo ss -ltnp | grep -E ':(80|443) ' || true; sudo systemctl stop apache2 nginx caddy 2>/dev/null || true; sudo fuser -k 80/tcp 443/tcp || true
           printf 'localhost\nx\n' | bash server/setup.sh
       - run: |
-          sudo docker images; sudo docker stats --no-stream
+          python3 -m venv v; v/bin/pip install -q pillow
+          sudo docker update --cpuset-cpus 0,1 inkling-studyson-1; free -m
           C="curl -sk --max-time 200 -c jar -b jar"
           $C -o /dev/null -w '%{http_code} %{http_version}\n' https://localhost/
           curl -s -o /dev/null -w 'http %{http_code} %{redirect_url}\n' http://localhost/
-          python3 - <<'P'
-          import subprocess,sys
-          subprocess.run([sys.executable,'-m','pip','install','-q','--break-system-packages','pillow'],check=True)
+          v/bin/python - <<'P'
           from PIL import Image,ImageDraw,ImageFont
           im=Image.new('RGB',(1600,1000),'white');d=ImageDraw.Draw(im)
           f=ImageFont.load_default(60)
@@ -31,8 +30,8 @@ jobs:
           $C -N -H 'content-type: application/json' -d '{"question":"What is osmosis?"}' https://localhost/stream_query; echo
           $C -H 'content-type: application/json' -d '{"url":"https://en.wikipedia.org/wiki/Osmosis"}' https://localhost/scrape_and_index | cut -c1-300; echo
           $C -H 'content-type: application/json' -d '{"url":"http://169.254.169.254/latest/"}' https://localhost/scrape_and_index; echo
-          sudo docker stats --no-stream
+          sudo docker stats --no-stream; free -m; df -h /
           sudo docker compose exec -T studyson python -c "import sqlite3;print(sqlite3.connect('chroma_store/spaces/limits.db').execute('select kind,who,amount from uses').fetchall())"
           sudo docker compose restart; sleep 45; $C https://localhost/status | cut -c1-400
       - if: always()
-        run: sudo docker compose logs | tail -80
+        run: sudo docker compose logs | grep -v httpx2 | tail -40
