@@ -29,6 +29,8 @@ passages it used beside the answer, so you can check it.
   documents one at a time or all together.
 - **Quizzes and flashcards.** Inkling writes questions from your notes, marks your answers,
   and shows what you got wrong with the page it came from. You can retry only those.
+- **Flashcards that come back.** Every flashcard is saved. One you know waits longer each time:
+  1, 3, 7, 14, 30, then 60 days. One you miss is back the same day.
 - **Choose what to use.** Tick the documents a question, quiz or summary should cover, such as only
   your database notes. You can change it in the middle of a chat.
 - **Summaries.** Get a summary of 100 to 2,000 words across what you added.
@@ -219,7 +221,7 @@ Set these in `.env`. Only the key is required.
 | `RERANK_ENABLED` | `true` | Rerank candidates with the cross-encoder |
 | `RERANK_MODEL` | `cross-encoder/ms-marco-MiniLM-L-6-v2` | Reranking model |
 | `RETRIEVAL_CANDIDATES` | `20` | Chunks taken from each search, and the number reranked |
-| `HISTORY_DB_NAME` | `history.db` | SQLite file inside `chroma_store/` |
+| `HISTORY_DB_NAME` | `history.db` | SQLite file for chats and flashcards, inside `chroma_store/` |
 
 ## API
 
@@ -234,6 +236,9 @@ Set these in `.env`. Only the key is required.
 | `POST` | `/summarize` | Summarize all indexed content |
 | `POST` | `/quiz` | Write multiple-choice questions from the documents |
 | `POST` | `/flashcards` | Write flashcards from the documents |
+| `POST` | `/flashcards/due` | Saved flashcards to go over today |
+| `POST` | `/flashcards/{id}/review` | Record whether a card was known, and get its next date |
+| `DELETE` | `/flashcards/{id}` | Delete a saved flashcard |
 | `POST` | `/reset` | Drop the document index (chat history is kept) |
 | `GET`  | `/status` | System status, indexed docs, active model |
 | `GET`  | `/sessions` | List chat sessions, most recent first |

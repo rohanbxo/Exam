@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { deleteCard, reviewCard } from '../api/client.ts'
 import type { Flashcard } from '../api/types.ts'
 import Passages from './shared/Passages.tsx'
 
@@ -8,19 +9,47 @@ interface FlashcardsProps {
   onNew: () => void
 }
 
-/** One card at a time. The cards you didn't know can be gone through again. */
-export default function Flashcards({ cards: all, documents, onNew }: FlashcardsProps) {
+/** One card at a time. Each answer decides when the card comes back. */
+export default function Flashcards({ cards: all, documents, onNew: onLeave }: FlashcardsProps) {
   const [cards, setCards] = useState(all)
   const [index, setIndex] = useState(0)
   const [turned, setTurned] = useState(false)
   const [missed, setMissed] = useState<Flashcard[]>([])
+  const [error, setError] = useState('')
+  const saving = useRef<Promise<void>>(undefined)
   const card = cards[index]
 
-  function next(knewIt: boolean) {
-    if (!knewIt && card) setMissed([...missed, card])
+  // Today's list is counted on the next screen, so the last answer has to be in it.
+  async function onNew() {
+    await saving.current
+    onLeave()
+  }
+
+  function answer(answered: Flashcard, knew: boolean) {
+    setError('')
+    saving.current = reviewCard(answered.id, knew).catch(() => setError('Your last answer wasn’t saved.'))
+    // A missed card starts over, so it next waits one day.
+    if (!knew) setMissed([...missed, { ...answered, gap_days: 1 }])
     setTurned(false)
     setIndex(index + 1)
   }
+
+  async function remove({ id }: Flashcard) {
+    if (!window.confirm('Delete this card? It won’t come back.')) return
+    try {
+      await deleteCard(id)
+      setCards(cards.filter((c) => c.id !== id))
+      setTurned(false)
+    } catch {
+      setError('Could not delete that card.')
+    }
+  }
+
+  const problem = error && (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  )
 
   function start(deck: Flashcard[]) {
     setCards(deck)
@@ -36,8 +65,13 @@ export default function Flashcards({ cards: all, documents, onNew }: FlashcardsP
             <h1 className="score">
               {cards.length - missed.length}/{cards.length}
             </h1>
-            <p>{missed.length ? 'Go through the ones you missed once more.' : 'You knew them all.'}</p>
+            <p>
+              {missed.length
+                ? 'The ones you missed stay on today’s list. Go over them once more.'
+                : 'You knew them all. Each one comes back later, just before you’d forget it.'}
+            </p>
           </div>
+          {problem}
           <div className="actions">
             {missed.length > 0 && (
               <button type="button" className="button" onClick={() => start(missed)}>
@@ -72,11 +106,11 @@ export default function Flashcards({ cards: all, documents, onNew }: FlashcardsP
         <div className="actions">
           {turned ? (
             <>
-              <button type="button" className="button" onClick={() => next(true)}>
-                I knew it
+              <button type="button" className="button" onClick={() => answer(card, true)}>
+                I knew it <small>back in {card.gap_days === 1 ? '1 day' : `${card.gap_days} days`}</small>
               </button>
-              <button type="button" className="button" onClick={() => next(false)}>
-                I didn’t know it
+              <button type="button" className="button" onClick={() => answer(card, false)}>
+                I didn’t know it <small>back today</small>
               </button>
             </>
           ) : (
@@ -87,7 +121,13 @@ export default function Flashcards({ cards: all, documents, onNew }: FlashcardsP
           <button type="button" className="link" onClick={onNew}>
             Stop
           </button>
+          {turned && (
+            <button type="button" className="link" onClick={() => remove(card)}>
+              Delete card
+            </button>
+          )}
         </div>
+        {problem}
       </div>
       <aside>
         {turned && (
