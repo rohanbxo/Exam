@@ -110,7 +110,9 @@ docker compose up --build
 ## Good to know
 
 - **Keep it to yourself.** There are no accounts, so anyone who can open the app sees every
-  document and chat in it.
+  document and chat in it. To share it, set `SEPARATE_SPACES=true`: each browser then gets its
+  own documents, chats, notes and flashcards. They all still use your Groq key, and there is no
+  limit on that yet.
 - **What leaves your computer.** Your documents stay in `uploads/` and `chroma_store/`. Your
   questions, and the passages needed to answer them, go to Groq.
 - **Check the answers.** A language model writes them, and the quizzes too, so they can be
@@ -144,12 +146,13 @@ and [PDF.js](https://mozilla.github.io/pdf.js/).
 ## Settings
 
 Set these in `.env`. Only the key is required, and [`.env.example`](.env.example) lists the
-rest. With Docker, only the first two are passed on.
+rest. With Docker, only the first three are passed on.
 
 | Setting | Default | What it changes |
 |---|---|---|
 | `GROQ_API_KEY` | *(required)* | Your Groq key |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | The model that writes answers. Quizzes need one with [strict structured outputs](https://console.groq.com/docs/structured-outputs) |
+| `SEPARATE_SPACES` | `false` | `true` gives each browser its own space. Documents you already added come back when you turn it off |
 | `MAX_FILE_SIZE` | `20971520` (20 MB) | The largest file you can add |
 | `MAX_SCANNED_PAGES` | `100` | The most scanned pages in one file |
 | `RERANK_ENABLED` | `true` | `false` makes search faster and less accurate |

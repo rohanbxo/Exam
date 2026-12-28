@@ -116,8 +116,8 @@ def test_chosen_documents_and_topic_limit_what_the_model_sees(quiz, model, servi
     ],
 )
 def test_failures_are_explained(quiz, model, monkeypatch, error, status, words):
-    monkeypatch.setattr("app.main.rag_service", quiz._rag)
-    monkeypatch.setattr("app.main.quiz_service", quiz)
+    monkeypatch.setattr("app.main.spaces.home.rag", quiz._rag)
+    monkeypatch.setattr("app.main.spaces.home.quiz", quiz)
     model.error, model.reply = error, '{"items": [{"question": "Cut o'
 
     response = TestClient(app).post("/quiz", json={"count": 5})

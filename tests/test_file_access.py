@@ -42,9 +42,9 @@ def test_other_websites_cannot_read_replies(client):
 
 def test_an_upload_stays_in_the_uploads_folder(client, tmp_path, monkeypatch):
     uploads = tmp_path / "uploads"
-    monkeypatch.setattr("app.main.settings.upload_dir", uploads)
-    monkeypatch.setattr("app.main.rag_service.add_pages", lambda pages, name: None)
-    monkeypatch.setattr("app.main.rag_service.get_indexed_documents", lambda: [])
+    monkeypatch.setattr("app.main.spaces.home.uploads", uploads)
+    monkeypatch.setattr("app.main.spaces.home.rag.add_pages", lambda pages, name: None)
+    monkeypatch.setattr("app.main.spaces.home.rag.get_indexed_documents", lambda: [])
 
     async def one_page(path):
         return [Page("Some text.", 1)]
