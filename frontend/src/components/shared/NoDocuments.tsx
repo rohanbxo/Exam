@@ -1,3 +1,5 @@
+import Papers from './Papers.tsx'
+
 export default function NoDocuments({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="spread">
@@ -8,7 +10,9 @@ export default function NoDocuments({ onAdd }: { onAdd: () => void }) {
           Add documents
         </button>
       </div>
-      <aside />
+      <aside>
+        <Papers />
+      </aside>
     </div>
   )
 }

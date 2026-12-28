@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { deleteDocument, resetDocuments, scrapeAndIndex, uploadFile } from '../api/client.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
+import Book, { tint } from './shared/Book.tsx'
+import Papers from './shared/Papers.tsx'
 
 interface Upload {
   id: string
@@ -102,6 +104,7 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
           onDragLeave={handleDrag}
           onDrop={handleDrag}
         >
+          <Papers />
           <h1>Drop your notes here</h1>
           <p>PDF, DOCX, TXT or Markdown, up to 20 MB each</p>
           <button type="button" className="button" onClick={() => fileInput.current?.click()}>
@@ -155,7 +158,8 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
         {documents.length + uploads.length === 0 && <p className="quiet">Nothing here yet.</p>}
         <ul aria-live="polite">
           {uploads.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className={item.error ? undefined : 'loading'}>
+              <Book name={item.file.name} className="" />
               <span>
                 {item.file.name}
                 <small className={item.error ? 'error' : 'quiet'}>{item.error ?? 'Reading and indexing…'}</small>
@@ -174,6 +178,7 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
           ))}
           {documents.map((name) => (
             <li key={name}>
+              <Book name={name} className={tint(documents, name)} />
               <span>{name}</span>
               <button
                 type="button"

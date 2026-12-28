@@ -4,8 +4,12 @@ import { streamQuery } from '../api/client.ts'
 import type { SourceInfo } from '../api/types.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
 import type { ChatMessage, MessageStatus } from '../context/SessionContext.tsx'
+import { tint } from './shared/Book.tsx'
+import BookList from './shared/BookList.tsx'
 import MarkdownRenderer from './shared/MarkdownRenderer.tsx'
 import NoDocuments from './shared/NoDocuments.tsx'
+import Papers from './shared/Papers.tsx'
+import Searching from './shared/Searching.tsx'
 
 // The backend trims each passage to this many characters.
 const PASSAGE_LENGTH = 300
@@ -14,18 +18,36 @@ function newMessage(role: ChatMessage['role'], content: string, status: MessageS
   return { id: makeId(), role, content, sources: null, status, createdAt: new Date().toISOString() }
 }
 
-function Passages({ sources }: { sources: SourceInfo[] }) {
+const COMMON_WORDS = new Set(
+  'about and are between can could did does for from has have how into its tell that the their them there these they this was were what when where which why will with would you your'.split(' '),
+)
+
+/** Marks the question's own words inside a passage. */
+function Highlighted({ text, question }: { text: string; question: string }) {
+  const words = (question.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((w) => !COMMON_WORDS.has(w))
+  if (words.length === 0) return text
+  const pattern = new RegExp(`(?<![\\p{L}\\d])((?:${words.join('|')})[\\p{L}\\d]*)`, 'giu')
+  return text.split(pattern).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
+}
+
+interface PassagesProps {
+  sources: SourceInfo[]
+  question: string
+  documents: string[]
+}
+
+function Passages({ sources, question, documents }: PassagesProps) {
   return (
     <>
       <h3>Passages used</h3>
       <ol>
         {sources.map((source, i) => (
-          <li key={i}>
+          <li key={i} className={tint(documents, source.file_name)}>
             <details>
               <summary>
                 <b>{source.file_name}</b>
                 <span className="excerpt">
-                  {source.text}
+                  <Highlighted text={source.text} question={question} />
                   {source.text.length >= PASSAGE_LENGTH && '…'}
                 </span>
                 {source.score != null && <small>Relevance {source.score.toFixed(2)}</small>}
@@ -119,14 +141,11 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
           <div className="text">
             <h1>Ask about your documents</h1>
             <p>The passages behind each answer appear beside it, so you can check them.</p>
+            <Papers />
           </div>
           <aside>
             <h3>Ready to search</h3>
-            <ul className="names">
-              {documents.map((name) => (
-                <li key={name}>{name}</li>
-              ))}
-            </ul>
+            <BookList names={documents} documents={documents} />
           </aside>
         </div>
       )}
@@ -137,17 +156,19 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
         return (
           <article className="spread" key={msg.id} ref={lastQuestion}>
             <div className="text">
-              <h2 className="question">
+              <h2 className={answer?.status === 'pending' ? 'question new' : 'question'}>
                 <mark>{msg.content}</mark>
               </h2>
-              {answer?.status === 'pending' && <p className="quiet">Searching your documents…</p>}
+              {answer?.status === 'pending' && <Searching label="Searching your documents…" />}
               {answer && (
                 <div className={answer.status === 'error' ? 'error' : undefined}>
                   <MarkdownRenderer text={answer.content} />
                 </div>
               )}
             </div>
-            <aside>{answer?.sources?.length ? <Passages sources={answer.sources} /> : null}</aside>
+            <aside>{answer?.sources?.length ? (
+                <Passages sources={answer.sources} question={msg.content} documents={documents} />
+              ) : null}</aside>
           </article>
         )
       })}

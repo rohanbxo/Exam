@@ -2,8 +2,10 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { summarize } from '../api/client.ts'
 import type { SummarizeResponse } from '../api/types.ts'
+import BookList from './shared/BookList.tsx'
 import MarkdownRenderer from './shared/MarkdownRenderer.tsx'
 import NoDocuments from './shared/NoDocuments.tsx'
+import Searching from './shared/Searching.tsx'
 
 interface SummarizeViewProps {
   documents: string[]
@@ -59,15 +61,12 @@ export default function SummarizeView({ documents, onAddDocuments }: SummarizeVi
             {error}
           </p>
         )}
-        {result && <MarkdownRenderer text={result.summary} />}
+        {busy && <Searching label="Reading everything you added…" />}
+        {result && !busy && <MarkdownRenderer text={result.summary} />}
       </div>
       <aside>
         <h3>{result ? `${result.word_count} words from` : 'Covers'}</h3>
-        <ul className="names">
-          {sources.map((name) => (
-            <li key={name}>{name}</li>
-          ))}
-        </ul>
+        <BookList names={sources} documents={documents} />
       </aside>
     </div>
   )
