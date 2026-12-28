@@ -18,10 +18,21 @@ class Settings(BaseSettings):
     max_scrape_bytes: int = 5 * 1024 * 1024
     scrape_timeout_seconds: float = 15.0
 
+    # Chunk sizes are in tokens. The embedding model reads at most 512, so
+    # anything longer would be silently cut off before it is embedded.
+    chunk_size: int = 384
+    chunk_overlap: int = 48
+
     similarity_top_k: int = 4
+    hybrid_enabled: bool = True
+    rerank_enabled: bool = True
+    rerank_model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    # Chunks taken from each search, and the number the reranker then scores.
+    retrieval_candidates: int = 20
+
     # Kept low so a summarize request fits inside Groq's free-tier
     # token-per-minute budget; raise it on a paid tier.
-    summarize_top_k: int = 4
+    summarize_top_k: int = 10
 
     model_config = SettingsConfigDict(
         env_file=".env",

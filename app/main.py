@@ -40,10 +40,14 @@ async def lifespan(_: FastAPI):
     settings.chroma_dir.mkdir(parents=True, exist_ok=True)
     logger.info("Studyson starting | model=%s | chroma=%s", settings.groq_model, settings.chroma_dir)
 
-    # Warm the embedding model at startup so the first user request doesn't
-    # pay the model-load cost (several seconds on a cold container).
+    # Warm the embedding and reranking models at startup so the first user
+    # request doesn't pay the model-load cost (several seconds on a cold container).
     await asyncio.to_thread(rag_service.warm_up)
-    logger.info("Embedding model warm | embed_model=%s", settings.embed_model)
+    logger.info(
+        "Models warm | embed_model=%s | rerank_model=%s",
+        settings.embed_model,
+        settings.rerank_model if settings.rerank_enabled else "off",
+    )
 
     yield
 
@@ -202,12 +206,12 @@ async def stream_query(request: QueryRequest):
                 logger.exception("Failed to persist user message for session %s", session_id)
 
             answer_parts: list[str] = []
-            async for token in rag_service.stream_query(request.question, session_id):
+            tokens, sources = await rag_service.stream_query(request.question, session_id)
+            async for token in tokens:
                 answer_parts.append(token)
                 yield f"data: {json.dumps({'token': token})}\n\n"
 
             full_answer = "".join(answer_parts)
-            sources = await rag_service.retrieve_sources(request.question)
 
             final = FinalResponse(
                 final_answer=full_answer,
