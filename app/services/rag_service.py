@@ -63,6 +63,16 @@ def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
 # for the same reason as summarize_top_k: Groq's free-tier token budget.
 HISTORY_MESSAGES = 10
 
+# Drawn by the page. It can fix small slips, but these rules prevent most of them.
+DIAGRAM_PROMPT = """\
+If the answer describes steps, messages between parties, states or how parts connect, and a
+picture would make that clearer, add one diagram after the explanation, in a ```mermaid code
+block. The explanation must make sense without it. Most answers need no diagram, and an answer
+the documents don't cover never has one. Use flowchart TD, sequenceDiagram, stateDiagram-v2 or
+erDiagram, with at most 10 boxes and short labels. Put flowchart labels in double quotes, as in
+A["Read (page 1)"] -->|"found"| B["Done"], never use "end" as an id, and add no colours or
+styles."""
+
 # Text around a selection that is given to the model to explain it.
 EXPLAIN_CONTEXT = 6_000  # characters, about 1,600 tokens
 EXPLAIN_REPLY_TOKENS = 1_500
@@ -225,6 +235,7 @@ class RAGService:
                 ChatMessage(role=m["role"], content=m["content"])
                 for m in history[-HISTORY_MESSAGES:]
             ],
+            system_prompt=DIAGRAM_PROMPT,
         )
         response = await engine.astream_chat(question)
         return response.async_response_gen(), _to_sources(response.source_nodes)

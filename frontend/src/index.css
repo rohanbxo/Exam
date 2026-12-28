@@ -1059,7 +1059,7 @@ textarea {
   overflow-wrap: break-word;
 }
 
-.markdown > * + * {
+.prose > * + * {
   margin-top: 0.85em;
 }
 
@@ -1069,7 +1069,7 @@ textarea {
   letter-spacing: 0;
 }
 
-.markdown > :first-child {
+.prose > :first-child {
   margin-top: 0;
 }
 
@@ -1118,6 +1118,26 @@ textarea {
   overflow-x: auto;
   border-collapse: collapse;
   font: 0.9375rem/1.45 var(--sans);
+}
+
+/* Mermaid colours its diagrams from these */
+.diagram {
+  --mermaid-primaryColor: var(--marker);
+  --mermaid-primaryTextColor: #16171a;
+  --mermaid-primaryBorderColor: #16171a;
+  --mermaid-textColor: var(--ink);
+  --mermaid-lineColor: var(--ink);
+  --mermaid-actorLineColor: var(--quiet);
+  --mermaid-edgeLabelBackground: var(--paper);
+  --mermaid-noteBkgColor: var(--blue);
+  --mermaid-noteTextColor: #16171a;
+  --mermaid-fontFamily: var(--sans);
+  margin-block: 1.5em;
+}
+
+.diagram svg {
+  display: block;
+  height: auto;
 }
 
 .markdown :is(th, td) {

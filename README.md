@@ -19,6 +19,8 @@ has a free tier.
 
 - **Answers you can check.** Each answer shows the passages it used, with page or slide
   numbers. Click one to open the document there, with the passage highlighted.
+- **Diagrams in answers.** When a picture explains it better, such as the steps of a handshake,
+  the answer includes one.
 - **Highlight to explain.** Select something confusing in a document, and Inkling explains it
   in the margin.
 - **Notes beside the document.** Write your own points while you read, or copy a line in with

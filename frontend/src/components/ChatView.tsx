@@ -188,7 +188,7 @@ export default function ChatView({ documents, chosen, onChoose, model, onAddDocu
               {!answer && <p className="quiet">This question has no saved answer. Ask it again to get one.</p>}
               {answer && (
                 <div className={answer.status === 'error' ? 'error' : undefined}>
-                  <MarkdownRenderer text={answer.content} />
+                  <MarkdownRenderer text={answer.content} writing={answer.status === 'streaming'} />
                 </div>
               )}
             </div>
