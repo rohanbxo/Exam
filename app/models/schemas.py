@@ -11,6 +11,8 @@ class ScrapeRequest(BaseModel):
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=2000)
     session_id: Optional[str] = None
+    # Names of the documents to use. Leave out for all of them.
+    documents: Optional[List[str]] = Field(default=None, min_length=1)
 
 
 class SourceInfo(BaseModel):
@@ -29,6 +31,8 @@ class FinalResponse(BaseModel):
 class SummarizeRequest(BaseModel):
     max_length: int = Field(default=500, ge=50, le=2000)
     style: str = "concise"
+    # Names of the documents to use. Leave out for all of them.
+    documents: Optional[List[str]] = Field(default=None, min_length=1)
 
 
 class SummaryResponse(BaseModel):

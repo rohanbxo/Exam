@@ -5,6 +5,7 @@ import { useTheme } from './context/ThemeContext.tsx'
 import ChatView from './components/ChatView.tsx'
 import SummarizeView from './components/SummarizeView.tsx'
 import DocumentsView from './components/DocumentsView.tsx'
+import type { Chosen } from './components/shared/DocumentPicker.tsx'
 
 type ViewId = 'ask' | 'summarize' | 'documents'
 
@@ -20,6 +21,7 @@ export default function App() {
   const [view, setView] = useState<ViewId | null>(null)
   const [status, setStatus] = useState<StatusDetails | null>(null)
   const [offline, setOffline] = useState(false)
+  const [chosen, setChosen] = useState<Chosen>()
   const { theme, toggleTheme } = useTheme()
 
   const refreshStatus = useCallback(async () => {
@@ -42,6 +44,7 @@ export default function App() {
   }, [refreshStatus])
 
   const documents = status?.indexed_documents ?? []
+  const choice = { documents, chosen, onChoose: setChosen }
   const openDocuments = () => setView('documents')
 
   return (
@@ -75,10 +78,10 @@ export default function App() {
       {/* Views stay mounted, so uploads, answers and summaries survive switching tabs. */}
       <main>
         <section hidden={view !== 'ask'}>
-          <ChatView documents={documents} model={status?.model} onAddDocuments={openDocuments} />
+          <ChatView {...choice} model={status?.model} onAddDocuments={openDocuments} />
         </section>
         <section hidden={view !== 'summarize'}>
-          <SummarizeView documents={documents} onAddDocuments={openDocuments} />
+          <SummarizeView {...choice} onAddDocuments={openDocuments} />
         </section>
         <section hidden={view !== 'documents'}>
           <DocumentsView documents={documents} onChange={refreshStatus} />

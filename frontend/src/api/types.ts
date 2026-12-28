@@ -49,6 +49,8 @@ export interface DeleteDocumentResponse {
 export interface StreamQueryRequest {
   question: string
   session_id?: string
+  // Left out to search every document.
+  documents?: string[]
 }
 
 export interface QueryRequest {
@@ -63,6 +65,7 @@ export interface QueryResponse {
 
 export interface SummarizeRequest {
   max_length: number
+  documents?: string[]
   style?: string
 }
 

@@ -14,6 +14,7 @@ from threading import Lock
 from typing import Callable, List, Optional, Sequence
 
 import bm25s
+import numpy as np
 import Stemmer
 from llama_index.core.retrievers import BaseRetriever
 from llama_index.core.schema import BaseNode, NodeWithScore, QueryBundle
@@ -51,16 +52,22 @@ class BM25Index:
                 show_progress=False,
             )
 
-    def search(self, query: str, top_k: int) -> List[NodeWithScore]:
+    def search(
+        self, query: str, top_k: int, documents: Optional[Sequence[str]] = None
+    ) -> List[NodeWithScore]:
+        """Best chunks for the query, from the named documents only if any are given."""
         if self._bm25 is None:
             return []
         tokens = self._tokenize([query])
         if not tokens[0]:
             return []
+        chosen = None
+        if documents is not None:
+            chosen = np.array([node.metadata.get("source") in documents for node in self._nodes])
         ids, scores = self._bm25.retrieve(
-            tokens, k=min(top_k, len(self._nodes)), show_progress=False
+            tokens, k=min(top_k, len(self._nodes)), show_progress=False, weight_mask=chosen
         )
-        # A zero score means no word in common, so it is not a match at all.
+        # A zero score means no word in common, or a document that was not chosen.
         return [
             NodeWithScore(node=self._nodes[int(i)], score=float(s))
             for i, s in zip(ids[0], scores[0])
@@ -117,7 +124,9 @@ class HybridRetriever(BaseRetriever):
         reranker: Optional[CrossEncoderReranker],
         candidates: int,
         top_k: int,
+        documents: Optional[Sequence[str]] = None,
     ) -> None:
+        self._documents = documents
         self._dense = dense
         self._get_bm25 = get_bm25
         self._reranker = reranker
@@ -129,7 +138,7 @@ class HybridRetriever(BaseRetriever):
         query = query_bundle.query_str
         results = self._dense.retrieve(query_bundle)
         if self._get_bm25 is not None:
-            keyword = self._get_bm25().search(query, self._candidates)
+            keyword = self._get_bm25().search(query, self._candidates, self._documents)
             results = reciprocal_rank_fusion([results, keyword])
         if self._reranker is not None:
             return self._reranker.rerank(query, results[: self._candidates], self._top_k)

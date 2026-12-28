@@ -5,7 +5,8 @@ import type { SourceInfo } from '../api/types.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
 import type { ChatMessage, MessageStatus } from '../context/SessionContext.tsx'
 import { tint } from './shared/Book.tsx'
-import BookList from './shared/BookList.tsx'
+import DocumentPicker, { chosenFrom } from './shared/DocumentPicker.tsx'
+import type { DocumentChoice } from './shared/DocumentPicker.tsx'
 import MarkdownRenderer from './shared/MarkdownRenderer.tsx'
 import PastChats from './PastChats.tsx'
 import NoDocuments from './shared/NoDocuments.tsx'
@@ -70,13 +71,17 @@ function Passages({ sources, question, documents }: PassagesProps) {
   )
 }
 
-interface ChatViewProps {
-  documents: string[]
+function countLabel(searched: string[], documents: string[]): string {
+  if (searched.length < documents.length) return `${searched.length} of ${documents.length} documents`
+  return documents.length === 1 ? '1 document' : `${documents.length} documents`
+}
+
+interface ChatViewProps extends DocumentChoice {
   model?: string
   onAddDocuments: () => void
 }
 
-export default function ChatView({ documents, model, onAddDocuments }: ChatViewProps) {
+export default function ChatView({ documents, chosen, onChoose, model, onAddDocuments }: ChatViewProps) {
   const {
     sessionId,
     messages,
@@ -90,7 +95,10 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
   const [clearError, setClearError] = useState('')
   const [question, setQuestion] = useState('')
   const [isStreaming, setIsStreaming] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const searched = chosenFrom(documents, chosen)
   const abortController = useRef<AbortController | null>(null)
+  const nothingChosen = documents.length > 0 && searched.length === 0
   const lastQuestion = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -105,11 +113,12 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const trimmed = question.trim()
-    if (!trimmed || isStreaming) return
+    if (!trimmed || isStreaming || nothingChosen) return
 
     appendMessage(newMessage('user', trimmed, 'done'))
     appendMessage(newMessage('assistant', '', 'pending'))
     setQuestion('')
+    setChoosing(false)
     setIsStreaming(true)
     const controller = new AbortController()
     abortController.current = controller
@@ -121,7 +130,7 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
       }))
 
     try {
-      for await (const event of streamQuery(trimmed, sessionId, controller.signal)) {
+      for await (const event of streamQuery(trimmed, sessionId, chosen && searched, controller.signal)) {
         if (event.type === 'token') {
           updateLastMessage((msg) => ({ ...msg, content: msg.content + event.token, status: 'streaming' }))
         } else if (event.type === 'final') {
@@ -216,8 +225,7 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
             <Papers />
           </div>
           <aside>
-            <h3>Ready to search</h3>
-            <BookList names={documents} documents={documents} />
+            <DocumentPicker documents={documents} chosen={chosen} onChoose={onChoose} />
           </aside>
         </div>
       )}
@@ -247,6 +255,9 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
       })}
 
       <form className="composer" onSubmit={handleSubmit}>
+        {choosing && messages.length > 0 && (
+          <DocumentPicker documents={documents} chosen={chosen} onChoose={onChoose} />
+        )}
         <div className="row">
           <textarea
             aria-label="Your question"
@@ -262,15 +273,25 @@ export default function ChatView({ documents, model, onAddDocuments }: ChatViewP
               Stop
             </button>
           ) : (
-            <button className="button" disabled={!question.trim()}>
+            <button className="button" disabled={!question.trim() || nothingChosen}>
               Ask
             </button>
           )}
         </div>
         {documents.length > 0 && (
           <small className="quiet">
-            Searching {documents.length} {documents.length === 1 ? 'document' : 'documents'}
-            {model && `, answered by ${model}`}
+            {nothingChosen ? 'Tick at least one document to ask about' : `Searching ${countLabel(searched, documents)}`}
+            {model && !nothingChosen && `, answered by ${model}`}
+            {messages.length > 0 && (
+              <button
+                type="button"
+                className="link"
+                aria-expanded={choosing}
+                onClick={() => setChoosing(!choosing)}
+              >
+                {choosing ? 'Done choosing' : 'Choose documents'}
+              </button>
+            )}
           </small>
         )}
       </form>
