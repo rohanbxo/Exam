@@ -4,6 +4,9 @@ export interface SourceInfo {
   file_name: string
   text: string
   score: number | null
+  // Missing in chats saved before pages were recorded.
+  page?: number | null
+  scanned?: boolean
 }
 
 export interface UploadDetails {

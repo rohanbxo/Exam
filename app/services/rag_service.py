@@ -18,6 +18,7 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 from app.config import settings
 from app.models.schemas import SourceInfo
 from app.services.retrieval import BM25Index, CrossEncoderReranker, HybridRetriever
+from app.utils.document_processor import Page
 
 
 _llm_lock = Lock()
@@ -47,6 +48,8 @@ def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
             file_name=node.metadata.get("source", "Unknown"),
             text=node.text[:300],
             score=node.score,
+            page=node.metadata.get("page"),
+            scanned=node.metadata.get("scanned", False),
         )
         for node in nodes
     ]
@@ -117,9 +120,32 @@ class RAGService:
         )
 
     def add_document(self, text: str, source_name: str) -> None:
+        self.add_pages([Page(text)], source_name)
+
+    def add_pages(self, pages: List[Page], source_name: str) -> None:
+        """Index a document, replacing any earlier version with the same name.
+
+        Each page is split on its own, so every chunk has one exact page number.
+        """
         index = self._ensure_index()
-        document = Document(text=text, metadata={"source": source_name})
-        index.insert(document)
+        earlier = self._collection.get(where={"source": source_name}, include=[])["ids"]
+        documents = []
+        for page in pages:
+            metadata = {"source": source_name, "scanned": page.scanned}
+            if page.number is not None:
+                metadata["page"] = page.number
+            documents.append(
+                Document(
+                    text=page.text,
+                    metadata=metadata,
+                    # The LLM may use the page number; search should ignore it.
+                    excluded_embed_metadata_keys=["page", "scanned"],
+                    excluded_llm_metadata_keys=["scanned"],
+                )
+            )
+        index.insert_nodes(Settings.node_parser.get_nodes_from_documents(documents))
+        if earlier:
+            self._collection.delete(ids=earlier)
         self._invalidate_bm25()
         if source_name not in self._indexed_documents:
             self._indexed_documents.append(source_name)

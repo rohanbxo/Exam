@@ -17,6 +17,8 @@ class SourceInfo(BaseModel):
     file_name: str
     text: str
     score: Optional[float] = None
+    page: Optional[int] = None  # page or slide number, counted from 1
+    scanned: bool = False  # read from a picture, so it may contain mistakes
 
 
 class FinalResponse(BaseModel):

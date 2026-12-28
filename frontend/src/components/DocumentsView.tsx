@@ -11,7 +11,7 @@ interface Upload {
   error?: string
 }
 
-const ACCEPTED = '.pdf,.docx,.txt,.md'
+const ACCEPTED = '.pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp'
 const CONCURRENCY = 2
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong')
@@ -106,7 +106,7 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
         >
           <Papers />
           <h1>Drop your notes here</h1>
-          <p>PDF, DOCX, TXT or Markdown, up to 20 MB each</p>
+          <p>PDF, Word, PowerPoint, text or photos of your notes, up to 20 MB each</p>
           <button type="button" className="button" onClick={() => fileInput.current?.click()}>
             Choose files
           </button>

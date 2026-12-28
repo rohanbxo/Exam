@@ -544,6 +544,22 @@ summary small {
   color: var(--quiet);
 }
 
+/* The page number sits on the document's own colour, like its flag */
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--quiet);
+}
+
+.where b {
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--tint);
+  color: #16171a;
+}
+
 .excerpt {
   display: -webkit-box;
   overflow: hidden;
