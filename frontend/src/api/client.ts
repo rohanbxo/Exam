@@ -3,6 +3,8 @@ import type {
   ScrapeAndIndexRequest,
   ScrapeAndIndexResponse,
   DeleteDocumentResponse,
+  DocumentText,
+  ExplainRequest,
   StreamQueryRequest,
   QueryRequest,
   QueryResponse,
@@ -68,6 +70,14 @@ export async function deleteDocument(documentName: string): Promise<DeleteDocume
     `/documents/${encodeURIComponent(documentName)}`,
     { method: 'DELETE' },
   )
+}
+
+const byName = (name: string) => new URLSearchParams({ name }).toString()
+
+export const documentFileUrl = (name: string) => `/documents/file?${byName(name)}`
+
+export async function getDocumentText(name: string, signal?: AbortSignal): Promise<DocumentText> {
+  return requestJson<DocumentText>(`/documents/text?${byName(name)}`, { signal })
 }
 
 export async function query(req: QueryRequest, signal?: AbortSignal): Promise<QueryResponse> {
@@ -140,25 +150,31 @@ export async function deleteSession(sessionId: string): Promise<ResetResponse> {
   })
 }
 
-/**
- * Streams /stream_query as an async generator of parsed SSE frames.
- * Consumes the response body manually via a reader (not EventSource, since
- * this is a POST request).
- */
-export async function* streamQuery(
+export function streamQuery(
   question: string,
   sessionId?: string,
   documents?: string[],
   signal?: AbortSignal,
 ): AsyncGenerator<StreamEvent> {
   const body: StreamQueryRequest = { question, session_id: sessionId, documents }
+  return streamEvents('/stream_query', body, signal)
+}
 
-  const response = await fetch('/stream_query', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal,
-  })
+export function streamExplanation(req: ExplainRequest, signal?: AbortSignal): AsyncGenerator<StreamEvent> {
+  return streamEvents('/documents/explain', req, signal)
+}
+
+/**
+ * Posts a request and yields the parsed SSE frames of its reply.
+ * Consumes the response body manually via a reader (not EventSource, since
+ * this is a POST request).
+ */
+async function* streamEvents(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+): AsyncGenerator<StreamEvent> {
+  const response = await fetch(path, jsonInit(body, signal))
 
   if (!response.ok || !response.body) {
     const detail = await parseErrorDetail(response)

@@ -16,8 +16,11 @@ from app.config import settings
 from app.models.schemas import (
     ChatMessage,
     DeleteDocumentResponse,
+    DocumentPage,
+    DocumentText,
     DueRequest,
     DueResponse,
+    ExplainRequest,
     FinalResponse,
     FlashcardResponse,
     QueryRequest,
@@ -37,7 +40,12 @@ from app.services.deck_service import DeckService
 from app.services.history_service import HistoryService
 from app.services.quiz_service import QuizError, QuizService
 from app.services.rag_service import RAGService
-from app.utils.document_processor import ALLOWED_EXTENSIONS, DocumentProcessor, ScanLimitError
+from app.utils.document_processor import (
+    ALLOWED_EXTENSIONS,
+    IMAGE_EXTENSIONS,
+    DocumentProcessor,
+    ScanLimitError,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("inkling")
@@ -165,12 +173,77 @@ async def scrape_and_index(request: ScrapeRequest):
         raise HTTPException(status_code=500, detail=f"Error scraping URL: {e}")
 
 
+# Files a browser can show as they are. The rest are shown as text.
+VIEWABLE_EXTENSIONS = {".pdf"} | IMAGE_EXTENSIONS
+
+
+def _uploaded_file(document_name: str) -> Path | None:
+    """The original upload, if there is one."""
+    # A web page's title is its document name, so it could be "../.env".
+    if Path(document_name).name != document_name:
+        return None
+    path = settings.upload_dir / document_name
+    return path if path.is_file() else None
+
+
+def _viewable_file(document_name: str) -> Path | None:
+    path = _uploaded_file(document_name)
+    return path if path and path.suffix.lower() in VIEWABLE_EXTENSIONS else None
+
+
+def _require_document(document_name: str) -> None:
+    if document_name not in rag_service.get_indexed_documents():
+        raise HTTPException(status_code=404, detail="This document has been removed.")
+
+
+# The name is a query parameter because a web page's title may contain a slash.
+@app.get("/documents/text", response_model=DocumentText)
+async def get_document_text(name: str):
+    _require_document(name)
+    pages = await asyncio.to_thread(rag_service.get_pages, name)
+    return DocumentText(
+        pages=[DocumentPage(number=p.number, text=p.text, scanned=p.scanned) for p in pages],
+        has_file=_viewable_file(name) is not None,
+    )
+
+
+@app.get("/documents/file")
+async def get_document_file(name: str):
+    _require_document(name)
+    path = _viewable_file(name)
+    if path is None:
+        raise HTTPException(status_code=404, detail="The original file isn't available.")
+    # A file uploaded again under the same name replaces this one, so check every time.
+    return FileResponse(
+        path, headers={"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+    )
+
+
+@app.post("/documents/explain")
+async def explain(request: ExplainRequest):
+    _require_document(request.document)
+
+    async def event_generator() -> AsyncGenerator[str, None]:
+        try:
+            async for token in rag_service.explain(request.text, request.document, request.page):
+                yield f"data: {json.dumps({'token': token})}\n\n"
+        except Exception as e:
+            logger.exception("Explaining a selection failed")
+            yield f"data: {json.dumps({'error': _rate_limit_detail(e) or str(e)})}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.delete("/documents/{document_name}", response_model=DeleteDocumentResponse)
 async def delete_document(document_name: str):
     try:
         rag_service.delete_document(document_name)
-        file_path = settings.upload_dir / document_name
-        if file_path.exists() and file_path.is_file():
+        file_path = _uploaded_file(document_name)
+        if file_path:
             file_path.unlink(missing_ok=True)
         return DeleteDocumentResponse(
             status="success",

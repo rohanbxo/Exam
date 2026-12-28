@@ -1,4 +1,5 @@
 import type { SourceInfo } from '../../api/types.ts'
+import { useViewer } from '../../context/ViewerContext.tsx'
 import { tint } from './Book.tsx'
 
 // The backend trims each passage to this many characters.
@@ -16,8 +17,7 @@ function Highlighted({ text, question }: { text: string; question: string }) {
   return text.split(pattern).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))
 }
 
-const pageLabel = ({ file_name, page }: SourceInfo) =>
-  `${/\.pptx$/i.test(file_name) ? 'Slide' : 'Page'} ${page}`
+export const pageLabel = (name: string, page: number) => `${/\.pptx$/i.test(name) ? 'Slide' : 'Page'} ${page}`
 
 interface PassagesProps {
   sources: SourceInfo[]
@@ -26,31 +26,51 @@ interface PassagesProps {
   heading?: string
 }
 
+/** Passages from the documents. Clicking one opens its document at that place. */
 export default function Passages({ sources, question, documents, heading = 'Passages used' }: PassagesProps) {
+  const openDocument = useViewer()
   return (
     <>
       <h3>{heading}</h3>
       <ol>
-        {sources.map((source, i) => (
-          <li key={i} className={tint(documents, source.file_name)}>
-            <details>
-              <summary>
-                <b>{source.file_name}</b>
-                {(source.page || source.scanned) && (
-                  <span className="where">
-                    {source.page && <b>{pageLabel(source)}</b>}
-                    {source.scanned && 'Read from a scan, so check the original'}
-                  </span>
-                )}
-                <span className="excerpt">
-                  <Highlighted text={source.text} question={question} />
-                  {source.text.length >= PASSAGE_LENGTH && '…'}
+        {sources.map((source, i) => {
+          const { file_name: name, page, scanned, text, score } = source
+          const canOpen = documents.includes(name)
+          const content = (
+            <>
+              <b>{name}</b>
+              {(page || scanned) && (
+                <span className="where">
+                  {page && <b>{pageLabel(name, page)}</b>}
+                  {scanned && 'Read from a scan, so check the original'}
                 </span>
-                {source.score != null && <small>Relevance {source.score.toFixed(2)}</small>}
-              </summary>
-            </details>
-          </li>
-        ))}
+              )}
+              <span className="excerpt">
+                <Highlighted text={text} question={question} />
+                {text.length >= PASSAGE_LENGTH && '…'}
+              </span>
+              <small>
+                {canOpen && <u>Open here</u>}
+                {score != null && ` Relevance ${score.toFixed(2)}`}
+              </small>
+            </>
+          )
+          return (
+            <li key={i} className={tint(documents, name)}>
+              {canOpen ? (
+                <button
+                  type="button"
+                  className="passage"
+                  onClick={() => openDocument({ name, page: page ?? undefined, passage: text })}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className="passage">{content}</div>
+              )}
+            </li>
+          )
+        })}
       </ol>
     </>
   )

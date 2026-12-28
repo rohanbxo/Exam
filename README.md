@@ -18,6 +18,10 @@ passages it used beside the answer, so you can check it.
 
 - **Answers with its sources.** Each answer lists the passages the model was given, with its
   page or slide number, a relevance score and your question's words highlighted.
+- **Opens at the source.** Click a passage and the document opens at that page with the passage
+  highlighted. PDFs and photos show the original. Other files show their text.
+- **Highlight to explain.** Select something confusing in a document, and Inkling explains it
+  in the margin, using the notes around it. On a scanned page, show it as text first.
 - **Scanned and photographed notes.** Pages without text are read with
   [RapidOCR](https://github.com/RapidAI/RapidOCR), on your own computer. See
   [how well it reads them](#how-well-it-reads-scans).
@@ -124,7 +128,7 @@ models, so they need no network. `GROQ_API_KEY` must be set, but any value works
 | Reranking | `cross-encoder/ms-marco-MiniLM-L-6-v2` |
 | Chats | SQLite |
 | Reading files | PyMuPDF, python-docx, python-pptx, RapidOCR |
-| Page | React 19, TypeScript, Vite |
+| Page | React 19, TypeScript, Vite, [PDF.js](https://mozilla.github.io/pdf.js/) |
 
 ## How it finds the passages
 
@@ -201,7 +205,7 @@ Reading a page took 2 to 3 seconds on a 4-core CPU. It can't read Hindi.
 - **Other Groq models.** Quizzes need one that supports
   [strict structured outputs](https://console.groq.com/docs/structured-outputs).
 - **Older uploads.** Documents added before page numbers were introduced don't show any until
-  you upload them again. A file with the same name replaces the earlier one.
+  you upload them again, so their passages open at the first page. A file with the same name replaces the earlier one.
 
 ## Settings
 
@@ -231,6 +235,9 @@ Set these in `.env`. Only the key is required.
 | `POST` | `/upload` | Upload a PDF, DOCX, PPTX, TXT, MD, PNG, JPG or WebP file |
 | `POST` | `/scrape_and_index` | Scrape and index a URL |
 | `DELETE` | `/documents/{name}` | Remove one indexed document |
+| `GET` | `/documents/text?name=` | A document's text, page by page |
+| `GET` | `/documents/file?name=` | The original PDF or image |
+| `POST` | `/documents/explain` | SSE streaming explanation of a selection |
 | `POST` | `/stream_query` | SSE streaming Q&A (per-session chat memory) |
 | `POST` | `/query` | One-shot Q&A with source citations |
 | `POST` | `/summarize` | Summarize all indexed content |
