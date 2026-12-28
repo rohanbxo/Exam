@@ -52,7 +52,7 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <span className="wordmark">Studyson</span>
+        <span className="wordmark">Inkling</span>
         <nav>
           {VIEWS.map(([id, label]) => (
             <button
@@ -73,7 +73,7 @@ export default function App() {
 
       {offline && (
         <p className="offline" role="alert">
-          Can’t reach the Studyson server. Check that it is running.
+          Can’t reach the Inkling server. Check that it is running.
         </p>
       )}
 

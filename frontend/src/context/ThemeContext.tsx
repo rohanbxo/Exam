@@ -8,6 +8,7 @@ interface ThemeContextValue {
   toggleTheme: () => void
 }
 
+// The app's old name, kept so browsers remember their theme.
 const THEME_KEY = 'studyson:theme'
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined)

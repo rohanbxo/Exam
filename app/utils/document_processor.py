@@ -33,7 +33,7 @@ FOOTER_PLACEHOLDERS = {
     PP_PLACEHOLDER.FOOTER,
     PP_PLACEHOLDER.SLIDE_NUMBER,
 }
-USER_AGENT = "Mozilla/5.0 (compatible; StudysonBot/1.0; +https://github.com/)"
+USER_AGENT = "Mozilla/5.0 (compatible; InklingBot/1.0; +https://github.com/)"
 
 
 class ScanLimitError(ValueError):
