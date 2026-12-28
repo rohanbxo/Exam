@@ -24,6 +24,45 @@
   --gutter: clamp(18px, 4vw, 48px);
 }
 
+/* OpenDyslexic, sized down because its letters are much larger than the usual fonts'.
+   Browsers fetch it only once it is switched on. */
+@font-face {
+  font-family: OpenDyslexic;
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 86%;
+  src: url('./fonts/opendyslexic/400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: OpenDyslexic;
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+  size-adjust: 86%;
+  src: url('./fonts/opendyslexic/400-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: OpenDyslexic;
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 86%;
+  src: url('./fonts/opendyslexic/700-normal.woff2') format('woff2');
+}
+
+:root[data-font='easy'] {
+  --sans: OpenDyslexic, system-ui, sans-serif;
+  --serif: OpenDyslexic, Georgia, serif;
+}
+
+/* Diagrams are measured for the usual font, and these letters are wider. */
+:root[data-font='easy'] .diagram text {
+  font-size: 13px;
+}
+
 /* pdf.js sets color-scheme on :root too, so this has to be more specific. */
 :root[data-theme='light'] {
   color-scheme: light;
@@ -436,8 +475,18 @@ nav {
 .tab:nth-child(3) { --tab: var(--pink); }
 .tab:nth-child(4) { --tab: var(--blue); }
 
-.topbar .theme.link {
+.look {
+  display: flex;
+  gap: 20px;
+}
+
+.topbar .look .link {
   color: inherit;
+}
+
+.look [aria-pressed='true'] {
+  text-decoration: underline 2px var(--marker);
+  text-underline-offset: 4px;
 }
 
 .offline {
@@ -1383,7 +1432,7 @@ textarea {
     font-size: 1.5rem;
   }
 
-  .topbar .theme.link {
+  .look {
     margin: 0 var(--gutter) 0 auto;
   }
 
@@ -1477,8 +1526,21 @@ textarea {
   }
 
   .viewer > header {
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 0 16px;
     padding: 6px 12px;
+  }
+
+  .viewer h2 {
+    flex-basis: 100%;
+  }
+
+  .viewer > header .button {
+    margin-left: auto;
+  }
+
+  .bar {
+    gap: 12px;
   }
 
   .viewer > header .book {

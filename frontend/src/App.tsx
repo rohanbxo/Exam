@@ -25,7 +25,7 @@ export default function App() {
   const [status, setStatus] = useState<StatusDetails | null>(null)
   const [offline, setOffline] = useState(false)
   const [chosen, setChosen] = useState<Chosen>()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, toggleTheme, easyFont, toggleFont } = useTheme()
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -67,9 +67,14 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <button type="button" className="link theme" onClick={toggleTheme}>
-          {theme === 'dark' ? 'Light mode' : 'Dark mode'}
-        </button>
+        <div className="look">
+          <button type="button" className="link" aria-pressed={easyFont} onClick={toggleFont}>
+            Dyslexia font
+          </button>
+          <button type="button" className="link" onClick={toggleTheme}>
+            {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+          </button>
+        </div>
       </header>
 
       {offline && (

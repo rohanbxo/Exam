@@ -6,7 +6,9 @@ import type { ViewerTarget } from '../../context/ViewerContext.tsx'
 import Book, { tint } from '../shared/Book.tsx'
 import MarkdownRenderer from '../shared/MarkdownRenderer.tsx'
 import { pageLabel } from '../shared/Passages.tsx'
+import ReadAloud from '../shared/ReadAloud.tsx'
 import Searching from '../shared/Searching.tsx'
+import { spokenPage } from '../shared/speech.ts'
 import SelectionActions from './SelectionActions.tsx'
 import TextPages from './TextPages.tsx'
 import { useNotes } from './useNotes.ts'
@@ -89,6 +91,21 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
     })
   }
 
+  /** From the page on screen to the end. */
+  function textFromHere(): string {
+    const pages = content?.pages ?? []
+    let first = pages.findIndex((p) => p.number !== null && p.number >= (page ?? 1))
+    const scroller = dialog.current?.querySelector('.text-pages')
+    if (scroller) {
+      const top = scroller.getBoundingClientRect().top
+      first = Array.from(scroller.children).findIndex((el) => el.getBoundingClientRect().bottom > top + 40)
+    }
+    return pages
+      .slice(Math.max(first, 0))
+      .map((p) => spokenPage(p.text))
+      .join('\n')
+  }
+
   const hasOriginal = content !== null && content.has_file && !unreadable
   const showOriginal = hasOriginal && !asText
   const isPdf = /\.pdf$/i.test(name)
@@ -99,6 +116,7 @@ export default function Viewer({ target, documents, onClose }: ViewerProps) {
       <header className="row">
         <Book name={name} className="" />
         <h2>{name}</h2>
+        {content && <ReadAloud getText={textFromHere} />}
         {hasOriginal && (
           <button type="button" className="link" onClick={() => setAsText(!asText)}>
             {asText ? 'Show original' : 'Show as text'}
