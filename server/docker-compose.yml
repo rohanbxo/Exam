@@ -1,0 +1,34 @@
+# Added to the main docker-compose.yml on a server that other people can open.
+# setup.sh in this folder puts the two together.
+services:
+  studyson:
+    # Only Caddy can reach the app, so nobody gets around https.
+    ports: !reset []
+    environment:
+      - SEPARATE_SPACES=true
+      # Caddy passes on each visitor's address, which the daily limits count by.
+      - FORWARDED_ALLOW_IPS=*
+    # Folders on the server would belong to root, and the app doesn't run as root.
+    volumes:
+      - uploads:/app/uploads
+      - chroma_store:/app/chroma_store
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      - SITE_ADDRESS=${SITE_ADDRESS:?Run server/setup.sh first}
+    volumes:
+      - ./server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+
+volumes:
+  uploads:
+  chroma_store:
+  caddy_data:
+  caddy_config:

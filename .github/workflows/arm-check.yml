@@ -1,0 +1,37 @@
+name: ARM check
+on: {push: {branches: [arm-check]}}
+permissions: {contents: read}
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          uname -m; nproc; free -g
+          printf 'localhost\nx\n' | bash server/setup.sh
+      - run: |
+          sudo docker images; sudo docker stats --no-stream
+          C="curl -sk --max-time 200 -c jar -b jar"
+          $C -o /dev/null -w '%{http_code} %{http_version}\n' https://localhost/
+          curl -s -o /dev/null -w 'http %{http_code} %{redirect_url}\n' http://localhost/
+          python3 - <<'P'
+          import subprocess,sys
+          subprocess.run([sys.executable,'-m','pip','install','-q','--break-system-packages','pillow'],check=True)
+          from PIL import Image,ImageDraw,ImageFont
+          im=Image.new('RGB',(1600,1000),'white');d=ImageDraw.Draw(im)
+          f=ImageFont.load_default(60)
+          for i,t in enumerate(['Osmosis moves water','across a membrane','from low to high','solute concentration']): d.text((100,100+i*150),t,fill='black',font=f)
+          im.save('scan.png'); im.save('scan.pdf',save_all=True,append_images=[im]*9)
+          open('long.txt','w').write(' '.join(f'Fact number {i} is about topic {i*7}.' for i in range(27000))[:990000])
+          P
+          for f in scan.png scan.pdf long.txt; do /usr/bin/time -f '%es' $C -F file=@$f https://localhost/upload | cut -c1-300; echo; done
+          $C -G --data-urlencode name=scan.png https://localhost/documents/text | cut -c1-400; echo
+          $C -N -H 'content-type: application/json' -d '{"question":"What is osmosis?"}' https://localhost/stream_query; echo
+          $C -H 'content-type: application/json' -d '{"url":"https://en.wikipedia.org/wiki/Osmosis"}' https://localhost/scrape_and_index | cut -c1-300; echo
+          $C -H 'content-type: application/json' -d '{"url":"http://169.254.169.254/latest/"}' https://localhost/scrape_and_index; echo
+          sudo docker stats --no-stream
+          sudo docker compose exec -T studyson python -c "import sqlite3;print(sqlite3.connect('chroma_store/spaces/limits.db').execute('select kind,who,amount from uses').fetchall())"
+          sudo docker compose restart; sleep 45; $C https://localhost/status | cut -c1-400
+      - if: always()
+        run: sudo docker compose logs | tail -80
