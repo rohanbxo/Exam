@@ -74,6 +74,8 @@ export interface DocumentText {
   pages: DocumentPage[]
   // Whether the original can be shown as well as its text.
   has_file: boolean
+  // What the user has written about it.
+  notes: string
 }
 
 export interface ExplainRequest {

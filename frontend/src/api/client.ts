@@ -80,6 +80,10 @@ export async function getDocumentText(name: string, signal?: AbortSignal): Promi
   return requestJson<DocumentText>(`/documents/text?${byName(name)}`, { signal })
 }
 
+export async function saveNotes(name: string, text: string, keepalive = false): Promise<void> {
+  await requestJson('/documents/notes', { ...jsonInit({ document: name, text }), method: 'PUT', keepalive })
+}
+
 export async function query(req: QueryRequest, signal?: AbortSignal): Promise<QueryResponse> {
   return requestJson<QueryResponse>('/query', jsonInit(req, signal))
 }
