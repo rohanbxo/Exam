@@ -63,6 +63,25 @@ export interface QueryResponse {
   sources: SourceInfo[]
 }
 
+export interface DocumentPage {
+  // Missing where a document has no pages, such as a web page.
+  number: number | null
+  text: string
+  scanned: boolean
+}
+
+export interface DocumentText {
+  pages: DocumentPage[]
+  // Whether the original can be shown as well as its text.
+  has_file: boolean
+}
+
+export interface ExplainRequest {
+  document: string
+  page?: number
+  text: string
+}
+
 export interface SummarizeRequest {
   max_length: number
   documents?: string[]
@@ -142,7 +161,7 @@ export interface ApiErrorBody {
   detail: string
 }
 
-// Discriminated union of parsed SSE frames from /stream_query.
+// Discriminated union of parsed SSE frames from /stream_query and /documents/explain.
 export type StreamEvent =
   | { type: 'session'; sessionId: string }
   | { type: 'token'; token: string }

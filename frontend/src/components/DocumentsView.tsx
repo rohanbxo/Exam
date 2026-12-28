@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { deleteDocument, resetDocuments, scrapeAndIndex, uploadFile } from '../api/client.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
+import { useViewer } from '../context/ViewerContext.tsx'
 import Book, { tint } from './shared/Book.tsx'
 import Papers from './shared/Papers.tsx'
 
@@ -23,6 +24,7 @@ interface DocumentsViewProps {
 
 export default function DocumentsView({ documents, onChange }: DocumentsViewProps) {
   const { sessionId } = useSession()
+  const openDocument = useViewer()
   const [uploads, setUploads] = useState<Upload[]>([])
   const [dragging, setDragging] = useState(false)
   const [url, setUrl] = useState('')
@@ -180,6 +182,14 @@ export default function DocumentsView({ documents, onChange }: DocumentsViewProp
             <li key={name}>
               <Book name={name} className={tint(documents, name)} />
               <span>{name}</span>
+              <button
+                type="button"
+                className="link open"
+                aria-label={`Open ${name}`}
+                onClick={() => openDocument({ name })}
+              >
+                Open
+              </button>
               <button
                 type="button"
                 className="link"

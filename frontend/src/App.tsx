@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getStatus } from './api/client.ts'
 import type { StatusDetails } from './api/types.ts'
 import { useTheme } from './context/ThemeContext.tsx'
+import { ViewerProvider } from './context/ViewerContext.tsx'
 import ChatView from './components/ChatView.tsx'
 import QuizView from './components/QuizView.tsx'
 import SummarizeView from './components/SummarizeView.tsx'
@@ -50,7 +51,7 @@ export default function App() {
   const openDocuments = () => setView('documents')
 
   return (
-    <>
+    <ViewerProvider documents={documents}>
       <header className="topbar">
         <span className="wordmark">Inkling</span>
         <nav>
@@ -92,6 +93,6 @@ export default function App() {
           <DocumentsView documents={documents} onChange={refreshStatus} />
         </section>
       </main>
-    </>
+    </ViewerProvider>
   )
 }

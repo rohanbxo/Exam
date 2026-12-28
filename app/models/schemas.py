@@ -28,6 +28,23 @@ class FinalResponse(BaseModel):
     sources: List[SourceInfo]
 
 
+class DocumentPage(BaseModel):
+    number: Optional[int] = None  # None where a document has no pages
+    text: str
+    scanned: bool = False
+
+
+class DocumentText(BaseModel):
+    pages: List[DocumentPage]
+    has_file: bool  # whether the original can be shown as well
+
+
+class ExplainRequest(BaseModel):
+    document: str
+    page: Optional[int] = None
+    text: str = Field(..., min_length=1, max_length=2000)
+
+
 class SummarizeRequest(BaseModel):
     max_length: int = Field(default=500, ge=50, le=2000)
     style: str = "concise"
