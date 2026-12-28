@@ -13,6 +13,7 @@ import type {
   QuizRequest,
   QuizQuestion,
   Flashcard,
+  DueCards,
   ResetResponse,
   StatusResponse,
   SessionSummary,
@@ -96,6 +97,18 @@ export async function writeQuiz(req: QuizRequest): Promise<QuizQuestion[]> {
 
 export async function writeFlashcards(req: QuizRequest): Promise<Flashcard[]> {
   return (await requestJson<{ cards: Flashcard[] }>('/flashcards', jsonInit(req))).cards
+}
+
+export async function getDueCards(documents?: string[], signal?: AbortSignal): Promise<DueCards> {
+  return requestJson<DueCards>('/flashcards/due', jsonInit({ documents }, signal))
+}
+
+export async function reviewCard(id: number, knew: boolean): Promise<void> {
+  await requestJson(`/flashcards/${id}/review`, jsonInit({ knew }))
+}
+
+export async function deleteCard(id: number): Promise<void> {
+  await requestJson(`/flashcards/${id}`, { method: 'DELETE' })
 }
 
 export async function resetDocuments(): Promise<ResetResponse> {
