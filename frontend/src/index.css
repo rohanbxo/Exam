@@ -23,6 +23,11 @@
   --gutter: clamp(18px, 4vw, 48px);
 }
 
+/* pdf.js sets color-scheme on :root too, so this has to be more specific. */
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
 :root[data-theme='dark'] {
   color-scheme: dark;
   --paper: #17181b;
@@ -461,8 +466,8 @@ main > section {
   overflow-y: auto;
 }
 
-/* Reading column, then the margin where sources sit */
-.spread {
+/* Reading column, then the margin where sources sit. Not named .spread, which pdf.js styles. */
+.open-book {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
   max-width: 1120px;
@@ -507,12 +512,12 @@ aside li {
   min-height: 100%;
 }
 
-.chat > .spread {
+.chat > .open-book {
   width: 100%;
   min-height: 0;
 }
 
-.chat > .spread:nth-last-child(2) {
+.chat > .open-book:nth-last-child(2) {
   flex: 1 0 auto;
   min-height: calc(100dvh - 216px);
 }
@@ -788,7 +793,7 @@ textarea {
   counter-reset: question;
 }
 
-.paper .spread {
+.paper .open-book {
   min-height: 0;
 }
 
@@ -1354,7 +1359,7 @@ textarea {
     overflow-wrap: anywhere;
   }
 
-  .spread,
+  .open-book,
   .documents {
     display: block;
   }

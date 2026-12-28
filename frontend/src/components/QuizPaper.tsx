@@ -44,7 +44,7 @@ export default function QuizPaper({ questions: all, documents, onNew }: QuizPape
   return (
     <form className="paper" onSubmit={mark} ref={top}>
       {marked && (
-        <div className="spread">
+        <div className="open-book">
           <div className="text">
             <div className="result" role="status">
               <h1 className="score">
@@ -68,7 +68,7 @@ export default function QuizPaper({ questions: all, documents, onNew }: QuizPape
       )}
 
       {questions.map((q, i) => (
-        <article className="spread" key={q.question}>
+        <article className="open-book" key={q.question}>
           <div className="text">
             <h2 id={`q${i}`}>{q.question}</h2>
             <div className="options" role="radiogroup" aria-labelledby={`q${i}`}>

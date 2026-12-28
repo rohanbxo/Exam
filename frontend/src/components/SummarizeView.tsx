@@ -36,7 +36,7 @@ export default function SummarizeView({ documents, chosen, onChoose, onAddDocume
   if (documents.length === 0 && !result) return <NoDocuments onAdd={onAddDocuments} />
 
   return (
-    <div className="spread">
+    <div className="open-book">
       <div className="text">
         <h1>{covered.length === documents.length ? 'Summarize everything' : 'Summarize what you choose'}</h1>
         <form className="length" onSubmit={handleSubmit}>
