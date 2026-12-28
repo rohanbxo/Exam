@@ -8,5 +8,6 @@ The React and TypeScript page for Inkling. The [main README](../README.md) cover
   in the main folder, so copy it there.
 - `npm run lint`: checks the code with oxlint.
 
-`src/api/` talks to the server, `src/context/` holds the current chat and the theme, and
-`src/components/` has one file for each tab, plus the past chats list.
+`src/api/` talks to the server. `src/context/` holds the current chat, the theme and the open
+document. `src/components/` has the four tabs and their parts, with the document reader in
+`viewer/` and pieces used in several places in `shared/`.
