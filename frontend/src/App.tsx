@@ -95,7 +95,7 @@ export default function App() {
           <SummarizeView {...choice} onAddDocuments={openDocuments} />
         </section>
         <section hidden={view !== 'documents'}>
-          <DocumentsView documents={documents} ownSpace={status?.separate_spaces} onChange={refreshStatus} />
+          <DocumentsView documents={documents} limits={status?.visitor_limits} onChange={refreshStatus} />
         </section>
       </main>
     </ViewerProvider>

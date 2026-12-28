@@ -1,7 +1,10 @@
 import asyncio
+import contextlib
 import json
 import logging
+import os
 import re
+import shutil
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -37,13 +40,14 @@ from app.models.schemas import (
     SummarizeRequest,
     SummaryResponse,
 )
+from app.services.limits import LimitReached, network
 from app.services.quiz_service import QuizError
 from app.services.spaces import Space, Spaces, is_key, new_key
 from app.utils.document_processor import (
     ALLOWED_EXTENSIONS,
     IMAGE_EXTENSIONS,
     DocumentProcessor,
-    ScanLimitError,
+    TooMuchError,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -65,7 +69,19 @@ async def lifespan(_: FastAPI):
         settings.rerank_model if settings.rerank_enabled else "off",
     )
 
+    cleaning = asyncio.create_task(_remove_unused_spaces()) if settings.separate_spaces else None
     yield
+    if cleaning:
+        cleaning.cancel()
+
+
+async def _remove_unused_spaces() -> None:
+    while True:
+        try:
+            await asyncio.to_thread(spaces.remove_unused)
+        except Exception:
+            logger.exception("Removing unused spaces failed")
+        await asyncio.sleep(CLEAN_EVERY)
 
 
 app = FastAPI(
@@ -79,6 +95,19 @@ spaces = Spaces()
 doc_processor = DocumentProcessor()
 
 app.mount("/assets", StaticFiles(directory="static/assets"), name="assets")
+
+CLEAN_EVERY = 6 * 60 * 60  # seconds
+
+# The largest request without a file in it. A page of notes is the longest.
+MAX_REQUEST = 1024 * 1024
+# What a browser adds around a file when it sends one.
+UPLOAD_WRAPPING = 100 * 1024
+
+# Visitors can't add anything once the disk has less than this left.
+MIN_FREE_DISK = 2 * 1024**3
+
+# Visitors' documents being read at the same time. The rest wait, so the server stays usable.
+reading = asyncio.Semaphore(2)
 
 SPACE_COOKIE = "inkling_space"
 SPACE_COOKIE_AGE = 365 * 24 * 60 * 60  # seconds
@@ -95,20 +124,87 @@ def _from_this_page(request: Request) -> bool:
     return origin is None or urlsplit(origin).netloc == request.headers.get("host")
 
 
+def _too_large(request: Request) -> bool:
+    # Checked before the request is read, because reading it already takes up the disk.
+    if "transfer-encoding" in request.headers:
+        return True  # Doesn't say how large it is. Browsers always do.
+    most = MAX_REQUEST
+    if request.url.path == "/upload":
+        most = settings.max_file_size + UPLOAD_WRAPPING
+    return int(request.headers.get("content-length", 0)) > most
+
+
 @app.middleware("http")
-async def refuse_other_websites(request: Request, call_next):
+async def check_request(request: Request, call_next):
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return await call_next(request)
     # A website can't read Inkling's replies, but without this it could still have the
     # visitor's browser send a command, such as removing every document.
-    if request.method not in ("GET", "HEAD", "OPTIONS") and not _from_this_page(request):
+    if not _from_this_page(request):
         return JSONResponse({"detail": "This request came from another website."}, 403)
+    if _too_large(request):
+        size = f"{settings.max_file_size // (1024 * 1024)} MB"
+        return JSONResponse({"detail": f"This is too large. Files can be up to {size}."}, 413)
+    if settings.separate_spaces and request.method != "DELETE":
+        if shutil.disk_usage(settings.chroma_dir).free < MIN_FREE_DISK:
+            return JSONResponse({"detail": "Inkling is full right now. Try again later."}, 507)
     return await call_next(request)
+
+
+@app.exception_handler(LimitReached)
+async def limit_reached(_: Request, reached: LimitReached):
+    return JSONResponse({"detail": str(reached)}, 429)
+
+
+def _address(request: Request) -> str:
+    return network(request.client.host if request.client else "")
+
+
+async def _use_model(space: Space, http: Request, requests: int = 1) -> None:
+    """Count requests to Groq towards the visitor's limit, before sending them."""
+    if space.name:
+        await asyncio.to_thread(
+            spaces.limits.use_model, space.name, _address(http), requests
+        )
+
+
+@contextlib.asynccontextmanager
+async def _room_for(space: Space, document_name: str):
+    """Wait for a turn to add a document, and check that there is room for it."""
+    if not space.name:
+        yield
+        return
+    async with space.adding, reading:
+        documents = space.rag.get_indexed_documents()
+        most = settings.visitor_max_documents
+        if document_name not in documents and len(documents) >= most:
+            raise HTTPException(
+                status_code=400, detail=f"You can keep {most} documents. Remove one first."
+            )
+        yield
+
+
+def _check_length(space: Space, length: int) -> None:
+    most = settings.visitor_max_characters
+    if space.name and length > most:
+        raise TooMuchError(
+            f"This has {length:,} characters of text. The limit is {most:,}, "
+            "so split it into smaller files."
+        )
+
+
+def _error_text(action: str, error: Exception) -> str:
+    # The full error can name the Groq account or a folder on the server.
+    if settings.separate_spaces:
+        return f"{action} didn't work. Try again in a moment."
+    return f"{action} didn't work: {error}"
 
 
 def _space_or_none(request: Request) -> Space | None:
     if not settings.separate_spaces:
         return spaces.home
     key = request.cookies.get(SPACE_COOKIE)
-    return spaces.for_key(key) if is_key(key) else None
+    return spaces.for_key(key, _address(request)) if is_key(key) else None
 
 
 def _current_space(request: Request) -> Space:
@@ -144,7 +240,7 @@ def _give_key(request: Request, response: Response) -> None:
 
 
 @app.post("/upload", response_model=StatusResponse)
-async def upload_document(space: CurrentSpace, file: UploadFile = File(...)):
+async def upload_document(space: CurrentSpace, http: Request, file: UploadFile = File(...)):
     if not file.filename or not doc_processor.validate_file_type(file.filename):
         raise HTTPException(
             status_code=400,
@@ -161,18 +257,26 @@ async def upload_document(space: CurrentSpace, file: UploadFile = File(...)):
     # On Windows, a colon can point to another drive.
     safe_name = re.sub(r"[/\\:]", "_", file.filename)
     file_path = space.uploads / safe_name
+    # Takes the document's name once it has been read, so a file that can't be read
+    # leaves nothing behind and doesn't replace an earlier version.
+    unread = space.uploads / f"{uuid.uuid4().hex}{file_path.suffix}"
 
     try:
-        content = await file.read()
-        if len(content) > settings.max_file_size:
-            raise HTTPException(status_code=400, detail="File exceeds size limit")
-        file_path.write_bytes(content)
+        if space.name:
+            await asyncio.to_thread(spaces.limits.add_document, space.name, _address(http))
+        async with _room_for(space, safe_name):
+            content = await file.read()
+            if len(content) > settings.max_file_size:
+                raise HTTPException(status_code=400, detail="File exceeds size limit")
+            unread.write_bytes(content)
 
-        pages = await doc_processor.extract_pages(file_path)
-        if not pages:
-            raise HTTPException(status_code=400, detail="No readable text in this file")
+            pages = await doc_processor.extract_pages(unread)
+            if not pages:
+                raise HTTPException(status_code=400, detail="No readable text in this file")
+            _check_length(space, sum(len(page.text) for page in pages))
 
-        await asyncio.to_thread(space.rag.add_pages, pages, safe_name)
+            await asyncio.to_thread(space.rag.add_pages, pages, safe_name)
+            os.replace(unread, file_path)
 
         return StatusResponse(
             status="success",
@@ -183,27 +287,30 @@ async def upload_document(space: CurrentSpace, file: UploadFile = File(...)):
                 "indexed_documents": space.rag.get_indexed_documents(),
             },
         )
-    except HTTPException:
+    except (HTTPException, LimitReached):
         raise
-    except ScanLimitError as e:
-        file_path.unlink(missing_ok=True)
+    except TooMuchError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.exception("Upload failed for %s", file.filename)
-        if file_path.exists():
-            file_path.unlink(missing_ok=True)
-        raise HTTPException(status_code=500, detail=f"Error processing document: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Reading this file", e))
+    finally:
+        unread.unlink(missing_ok=True)
 
 
 @app.post("/scrape_and_index", response_model=StatusResponse)
-async def scrape_and_index(space: CurrentSpace, request: ScrapeRequest):
+async def scrape_and_index(space: CurrentSpace, http: Request, request: ScrapeRequest):
     try:
+        if space.name:
+            await asyncio.to_thread(spaces.limits.add_document, space.name, _address(http))
         title, text = await doc_processor.scrape_url(str(request.url))
         cleaned_text = doc_processor.clean_text(text)
         if not cleaned_text.strip():
             raise HTTPException(status_code=400, detail="No extractable text on page")
 
-        await asyncio.to_thread(space.rag.add_document, cleaned_text, title)
+        _check_length(space, len(cleaned_text))
+        async with _room_for(space, title):
+            await asyncio.to_thread(space.rag.add_document, cleaned_text, title)
 
         return StatusResponse(
             status="success",
@@ -215,13 +322,13 @@ async def scrape_and_index(space: CurrentSpace, request: ScrapeRequest):
                 "indexed_documents": space.rag.get_indexed_documents(),
             },
         )
-    except HTTPException:
+    except (HTTPException, LimitReached):
         raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.exception("Scrape failed for %s", request.url)
-        raise HTTPException(status_code=500, detail=f"Error scraping URL: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Adding this page", e))
 
 
 # Files a browser can show as they are. The rest are shown as text.
@@ -279,8 +386,9 @@ async def get_document_file(space: CurrentSpace, name: str):
 
 
 @app.post("/documents/explain")
-async def explain(space: CurrentSpace, request: ExplainRequest):
+async def explain(space: CurrentSpace, http: Request, request: ExplainRequest):
     _require_document(space, request.document)
+    await _use_model(space, http)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
@@ -288,7 +396,7 @@ async def explain(space: CurrentSpace, request: ExplainRequest):
                 yield f"data: {json.dumps({'token': token})}\n\n"
         except Exception as e:
             logger.exception("Explaining a selection failed")
-            yield f"data: {json.dumps({'error': _rate_limit_detail(e) or str(e)})}\n\n"
+            yield f"data: {json.dumps({'error': _rate_limit_detail(e) or _error_text('Explaining this', e)})}\n\n"
 
     return StreamingResponse(
         event_generator(),
@@ -314,7 +422,7 @@ async def delete_document(space: CurrentSpace, document_name: str):
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         logger.exception("Delete failed for %s", document_name)
-        raise HTTPException(status_code=500, detail=f"Error deleting document: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Removing this document", e))
 
 
 def _resolve_session(session_id: str | None) -> str:
@@ -333,8 +441,14 @@ def _rate_limit_detail(exc: Exception) -> str | None:
     text = str(exc)
     if "rate_limit_exceeded" not in text and "429" not in text:
         return None
+    if "per day" in text:
+        if settings.separate_spaces:
+            return "Inkling has answered as much as it can today. Try again tomorrow."
+        return "Groq's daily limit is used up. It comes back bit by bit over the next 24 hours."
     wait = re.search(r"try again in ([\d.]+)s", text)
     when = f" Try again in about {float(wait.group(1)):.0f}s." if wait else ""
+    if settings.separate_spaces:
+        return "Inkling is busy." + (when or " Try again in a minute.")
     return (
         "Groq rate limit reached (free tier allows 8,000 tokens/minute)."
         f"{when} Shorten the request, index fewer documents, or upgrade your Groq plan."
@@ -342,10 +456,14 @@ def _rate_limit_detail(exc: Exception) -> str | None:
 
 
 @app.post("/stream_query")
-async def stream_query(space: CurrentSpace, request: QueryRequest):
+async def stream_query(space: CurrentSpace, http: Request, request: QueryRequest):
     _require_documents(space, request.documents)
 
     session_id = _resolve_session(request.session_id)
+    if space.name:
+        # A follow-up is first rewritten to make sense on its own, which is a request too.
+        follow_up = await asyncio.to_thread(space.history.get_messages, session_id)
+        await _use_model(space, http, 2 if follow_up else 1)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
@@ -388,7 +506,7 @@ async def stream_query(space: CurrentSpace, request: QueryRequest):
                 logger.exception("Failed to persist assistant message for session %s", session_id)
         except Exception as e:
             logger.exception("Stream query failed")
-            message = _rate_limit_detail(e) or str(e)
+            message = _rate_limit_detail(e) or _error_text("Answering", e)
             yield f"data: {json.dumps({'error': message})}\n\n"
 
     return StreamingResponse(
@@ -403,19 +521,21 @@ async def stream_query(space: CurrentSpace, request: QueryRequest):
 
 
 @app.post("/query", response_model=FinalResponse)
-async def query(space: CurrentSpace, request: QueryRequest):
+async def query(space: CurrentSpace, http: Request, request: QueryRequest):
     _require_documents(space, request.documents)
+    await _use_model(space, http)
     try:
         answer, sources = await space.rag.query(request.question, request.documents)
         return FinalResponse(final_answer=answer, sources=sources)
     except Exception as e:
         logger.exception("Query failed")
-        raise HTTPException(status_code=500, detail=f"Error processing query: {e}")
+        raise HTTPException(status_code=500, detail=_rate_limit_detail(e) or _error_text("Answering", e))
 
 
 @app.post("/summarize", response_model=SummaryResponse)
-async def summarize(space: CurrentSpace, request: SummarizeRequest):
+async def summarize(space: CurrentSpace, http: Request, request: SummarizeRequest):
     _require_documents(space, request.documents)
+    await _use_model(space, http)
     try:
         summary = await space.rag.summarize(request.max_length, request.documents)
         return SummaryResponse(
@@ -432,11 +552,12 @@ async def summarize(space: CurrentSpace, request: SummarizeRequest):
         detail = _rate_limit_detail(e)
         if detail:
             raise HTTPException(status_code=429, detail=detail)
-        raise HTTPException(status_code=500, detail=f"Error generating summary: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Summarizing", e))
 
 
-async def _write_study_items(space: Space, write, request: QuizRequest) -> list:
+async def _write_study_items(space: Space, http: Request, write, request: QuizRequest) -> list:
     _require_documents(space, request.documents)
+    await _use_model(space, http)
     try:
         return await write(request.count, request.topic.strip(), request.documents)
     except Exception as e:
@@ -451,17 +572,17 @@ async def _write_study_items(space: Space, write, request: QuizRequest) -> list:
                 detail="The model couldn't write good questions this time. Try again, or choose "
                 "documents with more text.",
             )
-        raise HTTPException(status_code=500, detail=f"Error writing questions: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Writing questions", e))
 
 
 @app.post("/quiz", response_model=QuizResponse)
-async def write_quiz(space: CurrentSpace, request: QuizRequest):
-    return QuizResponse(questions=await _write_study_items(space, space.quiz.write_quiz, request))
+async def write_quiz(space: CurrentSpace, http: Request, request: QuizRequest):
+    return QuizResponse(questions=await _write_study_items(space, http, space.quiz.write_quiz, request))
 
 
 @app.post("/flashcards", response_model=FlashcardResponse)
-async def write_flashcards(space: CurrentSpace, request: QuizRequest):
-    cards = await _write_study_items(space, space.quiz.write_flashcards, request)
+async def write_flashcards(space: CurrentSpace, http: Request, request: QuizRequest):
+    cards = await _write_study_items(space, http, space.quiz.write_flashcards, request)
     return FlashcardResponse(cards=await asyncio.to_thread(space.deck.add, cards))
 
 
@@ -499,7 +620,7 @@ async def reset_index(space: CurrentSpace):
         return StatusResponse(status="success", message="Index reset. All documents removed.")
     except Exception as e:
         logger.exception("Reset failed")
-        raise HTTPException(status_code=500, detail=f"Error resetting index: {e}")
+        raise HTTPException(status_code=500, detail=_error_text("Removing the documents", e))
 
 
 @app.get("/status", response_model=StatusResponse)
@@ -512,7 +633,12 @@ async def get_status(space: SpaceOrNone, request: Request, response: Response):
         details={
             "model": settings.groq_model,
             "has_documents": space is not None and space.rag.has_documents(),
-            "separate_spaces": settings.separate_spaces,
+            "visitor_limits": {
+                "documents": settings.visitor_max_documents,
+                "unused_days": settings.visitor_unused_days,
+            }
+            if settings.separate_spaces
+            else None,
             "indexed_documents": docs,
             "document_count": len(docs),
         },

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { deleteDocument, resetDocuments, scrapeAndIndex, uploadFile } from '../api/client.ts'
+import type { VisitorLimits } from '../api/types.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
 import { useViewer } from '../context/ViewerContext.tsx'
 import Book, { tint } from './shared/Book.tsx'
@@ -19,11 +20,11 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Somet
 
 interface DocumentsViewProps {
   documents: string[]
-  ownSpace?: boolean
+  limits?: VisitorLimits | null
   onChange: () => Promise<void>
 }
 
-export default function DocumentsView({ documents, ownSpace, onChange }: DocumentsViewProps) {
+export default function DocumentsView({ documents, limits, onChange }: DocumentsViewProps) {
   const { sessionId } = useSession()
   const openDocument = useViewer()
   const [uploads, setUploads] = useState<Upload[]>([])
@@ -158,10 +159,11 @@ export default function DocumentsView({ documents, ownSpace, onChange }: Documen
             </button>
           )}
         </div>
-        {ownSpace && (
+        {limits && (
           <p className="quiet">
             Other visitors can’t see these. Only this browser can open them, so clearing its cookies loses
-            them for good.
+            them for good. You can keep {limits.documents} documents, and they’re removed after{' '}
+            {limits.unused_days} days without a visit.
           </p>
         )}
         {documents.length + uploads.length === 0 && <p className="quiet">Nothing here yet.</p>}

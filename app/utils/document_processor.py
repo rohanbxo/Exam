@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import zipfile
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -17,6 +18,7 @@ from pptx.enum.shapes import MSO_SHAPE_TYPE, PP_PLACEHOLDER
 
 from app.config import settings
 from app.utils.ocr import read_image
+from app.utils.public_web import public_transport
 
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
@@ -25,6 +27,12 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"} | IMAGE_EXTENSION
 # A page or slide with fewer characters than this is checked for text in its
 # pictures. Scanning apps often add a short line of real text to each scan.
 FEW_CHARACTERS = 100
+# Word and PowerPoint files are compressed. A small one can unpack to fill the memory.
+MAX_UNPACKED_BYTES = 300 * 1024 * 1024
+
+# For a whole web page. The timeout in the settings is for each step.
+SCRAPE_SECONDS = 60
+
 SCAN_DPI = 200
 SCAN_MAX_PIXELS = 2400
 
@@ -36,8 +44,8 @@ FOOTER_PLACEHOLDERS = {
 USER_AGENT = "Mozilla/5.0 (compatible; InklingBot/1.0; +https://github.com/)"
 
 
-class ScanLimitError(ValueError):
-    """Too many scanned pages in one file."""
+class TooMuchError(ValueError):
+    """There is more in the file than Inkling will read. The text is shown to the user."""
 
 
 @dataclass
@@ -65,6 +73,10 @@ class DocumentProcessor:
     @staticmethod
     def _extract(file_path: Path) -> List[Page]:
         suffix = file_path.suffix.lower()
+        if suffix in {".docx", ".pptx"}:
+            with zipfile.ZipFile(file_path) as archive:
+                if sum(part.file_size for part in archive.infolist()) > MAX_UNPACKED_BYTES:
+                    raise TooMuchError("This file is too large once it is unpacked.")
         if suffix == ".pdf":
             return DocumentProcessor._extract_pdf(file_path)
         if suffix == ".pptx":
@@ -125,6 +137,16 @@ class DocumentProcessor:
 
     @staticmethod
     async def scrape_url(url: str) -> tuple[str, str]:
+        """A web page's title and text."""
+        try:
+            async with asyncio.timeout(SCRAPE_SECONDS):
+                html = await DocumentProcessor._fetch(url)
+        except TimeoutError as e:
+            raise ValueError("This page took too long to load.") from e
+        return await asyncio.to_thread(DocumentProcessor._read_html, html)
+
+    @staticmethod
+    async def _fetch(url: str) -> str:
         timeout = httpx.Timeout(settings.scrape_timeout_seconds)
         headers = {"User-Agent": USER_AGENT, "Accept": "text/html,*/*"}
 
@@ -133,6 +155,12 @@ class DocumentProcessor:
             headers=headers,
             follow_redirects=True,
             max_redirects=5,
+            # At home, a page on your own network is fine.
+            **(
+                {"transport": public_transport(), "trust_env": False}
+                if settings.separate_spaces
+                else {}
+            ),
         ) as client:
             async with client.stream("GET", url) as response:
                 response.raise_for_status()
@@ -149,10 +177,12 @@ class DocumentProcessor:
                             f"Page exceeds {settings.max_scrape_bytes} byte limit"
                         )
                     chunks.append(chunk)
-                html = b"".join(chunks).decode(
+                return b"".join(chunks).decode(
                     response.encoding or "utf-8", errors="replace"
                 )
 
+    @staticmethod
+    def _read_html(html: str) -> tuple[str, str]:
         soup = BeautifulSoup(html, "html.parser")
         for tag in soup(["script", "style", "nav", "footer", "header", "aside", "noscript"]):
             tag.decompose()
@@ -172,7 +202,7 @@ class DocumentProcessor:
 
 def _check_scan_limit(count: int) -> None:
     if count > settings.max_scanned_pages:
-        raise ScanLimitError(
+        raise TooMuchError(
             f"This file has {count} scanned pages. The limit is "
             f"{settings.max_scanned_pages}, so split it into smaller files."
         )
