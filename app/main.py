@@ -2,6 +2,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import mimetypes
 import os
 import re
 import shutil
@@ -83,6 +84,11 @@ async def _remove_unused_spaces() -> None:
             logger.exception("Removing unused spaces failed")
         await asyncio.sleep(CLEAN_EVERY)
 
+
+# Windows lets other programs change these, and browsers refuse to run scripts of another type.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
 
 app = FastAPI(
     title="Inkling RAG API",

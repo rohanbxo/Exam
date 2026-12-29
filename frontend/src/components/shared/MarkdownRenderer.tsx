@@ -6,6 +6,13 @@ import Diagram from './Diagram.tsx'
 // A block that isn't closed runs to the end of the text.
 const DIAGRAM = /^[ \t]*```mermaid[^\n]*\n([\s\S]*?)(^[ \t]*```[ \t]*$|$(?![\s\S]))/gm
 
+// Links open outside the page. In the desktop app, there would be no way back to it.
+DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+  if (node.tagName !== 'A') return
+  node.setAttribute('target', '_blank')
+  node.setAttribute('rel', 'noopener noreferrer')
+})
+
 function Html({ text }: { text: string }) {
   const html = useMemo(() => {
     const rawHtml = marked.parse(text, { breaks: true, gfm: true }) as string

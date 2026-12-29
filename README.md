@@ -4,8 +4,8 @@ Study from your own notes. Ask a question and get an answer with the exact page 
 then test yourself with quizzes and flashcards made from the same notes.
 
 Add PDFs, Word and PowerPoint files, photos of handwritten notes, text files or web pages.
-Inkling runs on your computer and uses a language model on [Groq](https://groq.com/), which
-has a free tier.
+Inkling is an app for your computer, and uses a language model on [Groq](https://groq.com/),
+which has a free tier.
 
 ![A question with its answer, and the passages it used in the margin](docs/images/ask.png)
 
@@ -25,7 +25,7 @@ has a free tier.
   in the margin.
 - **Notes beside the document.** Write your own points while you read, or copy a line in with
   its page number. They save as you type and stay with that document.
-- **Read aloud.** Your browser's own voice reads an answer, or a document from the page you're
+- **Read aloud.** Your computer's own voice reads an answer, or a document from the page you're
   on.
 - **Dyslexia-friendly font.** Switch everything to [OpenDyslexic](https://opendyslexic.org/)
   from the top bar.
@@ -39,10 +39,33 @@ has a free tier.
 - **Only the documents you choose.** Tick which ones a question, quiz or summary should use.
 - **Past chats.** Chats are saved, so you can reopen, clear or delete them.
 
-## Run it on your computer
+## Install the desktop app
 
-You need Python 3.12, Node.js 22 and a free [Groq API key](https://console.groq.com/keys).
-These commands are for Windows PowerShell.
+This is the full version, in a window of its own. You need Windows, Python 3.12, Node.js 22 and
+a free [Groq API key](https://console.groq.com/keys).
+
+1. Get the code:
+
+   ```powershell
+   git clone https://github.com/rohanbxo/inkling.git
+   ```
+
+2. Open the new `inkling` folder and double-click `install.cmd`. This takes a few minutes.
+3. Open the file called `.env` in that folder with Notepad, put your key after `GROQ_API_KEY=`
+   and save it.
+4. Open **Inkling** from your desktop or the Start menu.
+
+The first start downloads the search models, so it takes longer. Keep the folder, because the
+app and your documents are in it. To update, close Inkling, run `git pull` in the folder, and
+double-click `install.cmd` again. Your documents, notes and flashcards stay.
+
+If Inkling can't start, its window says why. The log is in
+`%LOCALAPPDATA%\Inkling\inkling.log`.
+
+## Run it in a browser instead
+
+This is the same version, started from a terminal. It also works on macOS and Linux.
+The commands are for Windows PowerShell.
 
 Get the code and install it:
 
@@ -109,14 +132,14 @@ docker compose up --build
 
 ## Two versions
 
-What you install above is the full version. There is also a simple web version, which fits on a
-free server so that other people can try Inkling. It can't read scans, and it forgets documents
-when nobody is using it. [How to put it online](docs/web-version.md).
+Everything above is the full version. There is also a simple web version, which fits on a free
+server so that other people can try Inkling. It can't read scans, and it forgets documents when
+nobody is using it. [How to put it online](docs/web-version.md).
 
 ## Good to know
 
-- **Keep it to yourself.** There are no accounts, so anyone who can open the app sees every
-  document and chat in it. To share it, set `SEPARATE_SPACES=true`: each browser then gets its
+- **Keep it to yourself.** Only your computer can open the desktop app. The browser version has
+  no accounts, so anyone who can open it sees every document and chat. To share it, set `SEPARATE_SPACES=true`: each browser then gets its
   own documents, chats, notes and flashcards. Visitors share your Groq key, so they have daily
   limits, which you can change in the settings below.
 - **What leaves your computer.** Your documents stay in `uploads/` and `chroma_store/`. Your
