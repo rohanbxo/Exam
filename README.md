@@ -5,7 +5,7 @@ then test yourself with quizzes and flashcards made from the same notes.
 
 Add PDFs, Word and PowerPoint files, photos of handwritten notes, text files or web pages.
 Inkling is an app for your computer, and uses a language model on [Groq](https://groq.com/),
-which has a free tier.
+which has a free tier, or [your own model](#use-your-own-model).
 
 ![A question with its answer, and the passages it used in the margin](docs/images/ask.png)
 
@@ -61,6 +61,28 @@ double-click `install.cmd` again. Your documents, notes and flashcards stay.
 
 If Inkling can't start, its window says why. The log is in
 `%LOCALAPPDATA%\Inkling\inkling.log`.
+
+## Use your own model
+
+Inkling can use a model that you run yourself instead of Groq. It works with
+[llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` and with
+[vLLM](https://docs.vllm.ai/). You don't need a Groq key for this.
+
+1. Start your model server with room for at least 8,192 tokens: `-c 8192` for llama.cpp, or
+   `--max-model-len 8192` for vLLM. With less, quizzes use fewer passages.
+2. Open `.env` and add its address. llama.cpp uses port 8080, and vLLM uses 8000:
+
+   ```
+   LOCAL_MODEL_URL=http://localhost:8080/v1
+   ```
+
+3. Close Inkling and open it again. Below the question box it says which model answers.
+
+To go back to Groq, leave `LOCAL_MODEL_URL=` empty. If the model server runs on another computer,
+use that computer's address instead of `localhost`. If Inkling runs in Docker, use
+`host.docker.internal`.
+
+Very small models can write poor quizzes and flashcards, or get stuck on them.
 
 ## Run it in a browser instead
 
@@ -143,7 +165,8 @@ nobody is using it. [How to put it online](docs/web-version.md).
   own documents, chats, notes and flashcards. Visitors share your Groq key, so they have daily
   limits, which you can change in the settings below.
 - **What leaves your computer.** Your documents stay in `uploads/` and `chroma_store/`. Your
-  questions, and the passages needed to answer them, go to Groq.
+  questions, and the passages needed to answer them, go to Groq. With your own model, they go
+  only to your model server.
 - **Check the answers.** A language model writes them, and the quizzes too, so they can be
   wrong. The page is always one click away.
 - **Groq's free tier** allows 100 requests a day, and 8,000 tokens a minute, of which one quiz
@@ -174,13 +197,16 @@ and [PDF.js](https://mozilla.github.io/pdf.js/).
 
 ## Settings
 
-Set these in `.env`. Only the key is required, and [`.env.example`](.env.example) lists the
+Set these in `.env`. Only the key is required, unless you use your own model, and [`.env.example`](.env.example) lists the
 rest.
 
 | Setting | Default | What it changes |
 |---|---|---|
 | `GROQ_API_KEY` | *(required)* | Your Groq key |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | The model that writes answers. Quizzes need one with [strict structured outputs](https://console.groq.com/docs/structured-outputs) |
+| `LOCAL_MODEL_URL` | *(empty)* | The address of [your own model](#use-your-own-model), used instead of Groq. The web version ignores it |
+| `LOCAL_MODEL` | *(empty)* | Which model to use, if your server has several. Empty takes the first |
+| `LOCAL_MODEL_KEY` | *(empty)* | Your model server's key, if it has one |
 | `SEPARATE_SPACES` | `false` | `true` gives each browser its own space. Documents you already added come back when you turn it off |
 | `VISITOR_DAILY_REQUESTS` | `10` | Requests to Groq for each visitor in 24 hours, when spaces are separate. A follow-up question takes two |
 | `ALL_VISITORS_DAILY_REQUESTS` | `70` | The same for all visitors together. The rest of Groq's 100 are left for you |

@@ -16,7 +16,8 @@ from llama_index.core.schema import BaseNode
 
 from app.config import settings
 from app.models.schemas import Flashcard, QuizQuestion
-from app.services.rag_service import RAGService, to_source
+from app.services import local_model
+from app.services.rag_service import RAGService, brief_thinking, to_source
 
 PASSAGE_CHARACTERS = 11_000  # about 3,000 tokens
 REPLY_TOKENS = 3_000
@@ -60,7 +61,7 @@ class QuizService:
         self, count: int, topic: str = "", documents: Optional[Sequence[str]] = None
     ) -> List[QuizQuestion]:
         passages = await self._rag.sample_passages(
-            PASSAGE_CHARACTERS, SHORT_PASSAGE, topic, TOPIC_PASSAGES, documents
+            _budget()[0], SHORT_PASSAGE, topic, TOPIC_PASSAGES, documents
         )
         prompt = QUIZ_PROMPT.format(count=count) + RULES.format(item="question")
         questions = []
@@ -84,7 +85,7 @@ class QuizService:
         self, count: int, topic: str = "", documents: Optional[Sequence[str]] = None
     ) -> List[Flashcard]:
         passages = await self._rag.sample_passages(
-            PASSAGE_CHARACTERS, SHORT_PASSAGE, topic, TOPIC_PASSAGES, documents
+            _budget()[0], SHORT_PASSAGE, topic, TOPIC_PASSAGES, documents
         )
         prompt = FLASHCARD_PROMPT.format(count=count) + RULES.format(item="flashcard")
         cards = [
@@ -103,10 +104,11 @@ class QuizService:
             f"[Passage {number}]\n{node.get_content()}"
             for number, node in enumerate(passages, start=1)
         )
-        options = {"max_completion_tokens": REPLY_TOKENS, "response_format": _format(fields)}
-        if "gpt-oss" in settings.groq_model:
-            # Thinking counts towards the reply, and this task needs little of it.
-            options["reasoning_effort"] = "low"
+        options = {
+            "max_completion_tokens": _budget()[1],
+            "response_format": _format(fields),
+            **brief_thinking(),
+        }
         response = await Settings.llm.achat(
             [ChatMessage(role="system", content=prompt), ChatMessage(role="user", content=text)],
             **options,
@@ -123,6 +125,16 @@ class QuizService:
         ]
 
 
+def _budget() -> tuple[int, int]:
+    """Characters of passages and tokens of reply, which are less for a small model at home."""
+    window = local_model.window() if settings.local_model_url else None
+    if window is None:
+        return PASSAGE_CHARACTERS, REPLY_TOKENS
+    reply = min(REPLY_TOKENS, window // 3)
+    # 700 tokens for the instructions, and 3 characters a token to be on the safe side.
+    return max(1_000, min(PASSAGE_CHARACTERS, (window - reply - 700) * 3)), reply
+
+
 def _some(items: list) -> list:
     if not items:
         raise QuizError
@@ -130,7 +142,7 @@ def _some(items: list) -> list:
 
 
 def _format(fields: Sequence[str]) -> dict:
-    """Groq's strict JSON format: the reply always has exactly these fields."""
+    """A strict JSON format, shared by Groq, llama.cpp and vLLM. The reply always fits it."""
     item = {
         "type": "object",
         "properties": {**{field: {"type": "string"} for field in fields}, "passage": {"type": "integer"}},

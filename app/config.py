@@ -5,8 +5,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    groq_api_key: str
+    groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+
+    # Your own model server, used instead of Groq when its address is set. Only these settings
+    # choose the model, never a request. The web version always uses Groq.
+    local_model_url: str = ""
+    local_model: str = ""  # Empty takes the first model the server has.
+    local_model_key: str = ""
+
     embed_model: str = "BAAI/bge-small-en-v1.5"
 
     host: str = "0.0.0.0"
@@ -58,14 +65,17 @@ class Settings(BaseSettings):
     summarize_top_k: int = 10
 
     @model_validator(mode="after")
-    def _web_version(self) -> "Settings":
+    def _check(self) -> "Settings":
         if self.web_version:
+            self.local_model_url = ""
             self.separate_spaces = True
             self.rerank_enabled = False
             if not (self.cloudflare_account_id and self.cloudflare_api_token):
                 raise ValueError(
                     "WEB_VERSION needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN"
                 )
+        if not self.local_model_url and "groq_api_key" not in self.model_fields_set:
+            raise ValueError("Set GROQ_API_KEY, or LOCAL_MODEL_URL to use your own model")
         return self
 
     model_config = SettingsConfigDict(
