@@ -1,0 +1,89 @@
+"""Installs or updates the desktop app on Windows. Run install.cmd, which starts this."""
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+from desktop import ROOT
+from desktop.server import is_taken
+
+# The server, and the page's own server for working on the code.
+PORTS = (7860, 5173)
+
+# Folders are asked for by name, because OneDrive can move the desktop.
+MAKE_SHORTCUTS = """
+$ErrorActionPreference = 'Stop'
+$shell = New-Object -ComObject WScript.Shell
+foreach ($place in 'Desktop', 'Programs') {
+    $path = Join-Path ([Environment]::GetFolderPath($place)) 'Inkling.lnk'
+    $shortcut = $shell.CreateShortcut($path)
+    $shortcut.TargetPath = $env:INKLING_PYTHON
+    $shortcut.Arguments = '-m desktop'
+    $shortcut.WorkingDirectory = $env:INKLING_ROOT
+    $shortcut.IconLocation = $env:INKLING_ICON
+    $shortcut.Description = 'Study from your own notes'
+    $shortcut.Save()
+}
+"""
+
+
+def step(text: str) -> None:
+    print(f"\n{text}", flush=True)
+
+
+def build_page() -> None:
+    npm = shutil.which("npm")
+    if npm is None:
+        sys.exit("Install Node.js from https://nodejs.org, then run install.cmd again.")
+    frontend = ROOT / "frontend"
+    subprocess.run([npm, "ci", "--no-fund", "--no-audit"], cwd=frontend, check=True)
+    subprocess.run([npm, "run", "build"], cwd=frontend, check=True)
+    static = ROOT / "static"
+    shutil.rmtree(static, ignore_errors=True)
+    shutil.copytree(frontend / "dist", static, dirs_exist_ok=True)
+
+
+def make_shortcuts() -> None:
+    subprocess.run(
+        ["powershell", "-NoProfile", "-Command", MAKE_SHORTCUTS],
+        env={
+            **os.environ,
+            "INKLING_PYTHON": str(Path(sys.executable).with_name("pythonw.exe")),
+            "INKLING_ROOT": str(ROOT),
+            "INKLING_ICON": str(ROOT / "desktop" / "inkling.ico"),
+        },
+        check=True,
+    )
+
+
+def main() -> None:
+    if any(is_taken(port) for port in PORTS):
+        sys.exit("Inkling is running. Close it, and any terminals it runs in, then try again.")
+    step("1 of 3: Installing what Inkling needs")
+    requirements = str(ROOT / "desktop" / "requirements.txt")
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "--disable-pip-version-check", "-r", requirements],
+        check=True,
+    )
+    step("2 of 3: Building the page")
+    build_page()
+    step("3 of 3: Adding Inkling to the desktop and the Start menu")
+    make_shortcuts()
+
+    if (ROOT / ".env").exists():
+        step("Done. Open Inkling from your desktop or the Start menu.")
+    else:
+        shutil.copy(ROOT / ".env.example", ROOT / ".env")
+        step(
+            "Almost done. Open the file called .env in this folder with Notepad, put your Groq\n"
+            "key after GROQ_API_KEY=, and save it. Then open Inkling from your desktop."
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except subprocess.CalledProcessError:
+        sys.exit("\nThis step didn't work. The reason is in the lines above.")

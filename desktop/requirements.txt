@@ -1,0 +1,3 @@
+# The full version, and the window it opens in.
+-r ../requirements.txt
+pywebview>=6.2

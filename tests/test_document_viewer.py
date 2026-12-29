@@ -136,3 +136,12 @@ def test_notes_are_saved_with_their_document_and_survive_its_removal(client, ser
     assert response.status_code == 404
     service.add_document("Some text.", "bio.pdf")
     assert notes("bio.pdf") == "ATP = energy\n\u0939\u093f"
+
+
+def test_scripts_run_whatever_windows_calls_them():
+    """The PDF viewer's own script ends in .mjs, which Windows can list as plain text."""
+    import mimetypes
+
+    import app.main  # noqa: F401
+
+    assert mimetypes.guess_type("pdf.worker.mjs")[0] == "text/javascript"
