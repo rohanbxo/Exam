@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import os
 import random
 from itertools import zip_longest
@@ -11,6 +12,7 @@ from chromadb.api import ClientAPI
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
 from llama_index.core.llms import ChatMessage
+from llama_index.core.memory import ChatMemoryBuffer
 from llama_index.core.node_parser import SentenceSplitter
 from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.schema import BaseNode, NodeWithScore
@@ -21,15 +23,33 @@ from llama_index.vector_stores.chroma import ChromaVectorStore
 
 from app.config import settings
 from app.models.schemas import SourceInfo
-from app.services import groq_budget
+from app.services import groq_budget, local_model
 from app.services.cloudflare import Cloudflare, CloudflareEmbedding
 from app.services.retrieval import BM25Index, CrossEncoderReranker, HybridRetriever
 from app.utils.document_processor import Page
 
 
+logger = logging.getLogger("inkling")
+
 _llm_lock = Lock()
 _llm_initialized = False
 _reranker: Optional[CrossEncoderReranker] = None
+
+
+def _use_groq() -> None:
+    os.environ["GROQ_API_KEY"] = settings.groq_api_key
+    options = {}
+    if settings.separate_spaces:
+        options["async_http_client"] = httpx.AsyncClient(
+            follow_redirects=True, event_hooks={"response": [groq_budget.note_reply]}
+        )
+    Settings.llm = Groq(model=settings.groq_model, api_key=settings.groq_api_key, **options)
+
+
+def brief_thinking() -> dict:
+    """Options for tasks that need little thinking, which counts towards the reply."""
+    model = local_model.name() if settings.local_model_url else settings.groq_model
+    return {"reasoning_effort": "low"} if "gpt-oss" in model.lower() else {}
 
 
 def _ensure_llm() -> None:
@@ -37,13 +57,14 @@ def _ensure_llm() -> None:
     with _llm_lock:
         if _llm_initialized:
             return
-        os.environ["GROQ_API_KEY"] = settings.groq_api_key
-        options = {}
-        if settings.separate_spaces:
-            options["async_http_client"] = httpx.AsyncClient(
-                follow_redirects=True, event_hooks={"response": [groq_budget.note_reply]}
-            )
-        Settings.llm = Groq(model=settings.groq_model, api_key=settings.groq_api_key, **options)
+        if settings.local_model_url:
+            try:
+                local_model.connect()
+            except local_model.ServerError as e:
+                # Documents can still be read. It is tried again when the model is needed.
+                logger.warning("%s", e)
+        else:
+            _use_groq()
         Settings.node_parser = SentenceSplitter(
             chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
         )
@@ -77,6 +98,9 @@ def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
 # Earlier messages of a chat given to the model with each question. Kept short
 # for the same reason as summarize_top_k: Groq's free-tier token budget.
 HISTORY_MESSAGES = 10
+
+# Room for the passages and the rules below, which a model at home may have little of.
+PASSAGE_TOKENS = 2_500
 
 # Drawn by the page. It can fix small slips, but these rules prevent most of them.
 DIAGRAM_PROMPT = """\
@@ -249,12 +273,17 @@ class RAGService:
         """
         if not self.has_documents():
             raise ValueError("No documents indexed.")
+        retriever = self.build_retriever(documents=documents)
+        room = Settings.llm.metadata.context_window - PASSAGE_TOKENS
         engine = CondensePlusContextChatEngine.from_defaults(
-            retriever=self.build_retriever(documents=documents),
-            chat_history=[
-                ChatMessage(role=m["role"], content=m["content"])
-                for m in history[-HISTORY_MESSAGES:]
-            ],
+            retriever=retriever,
+            memory=ChatMemoryBuffer.from_defaults(
+                chat_history=[
+                    ChatMessage(role=m["role"], content=m["content"])
+                    for m in history[-HISTORY_MESSAGES:]
+                ],
+                token_limit=max(room, 500),
+            ),
             system_prompt=DIAGRAM_PROMPT,
         )
         response = await engine.astream_chat(question)
@@ -292,11 +321,8 @@ class RAGService:
             f"[Surrounding notes]\n{_around(notes, text, EXPLAIN_CONTEXT)}\n\n"
             f"[Selected by the student]\n{text}"
         )
-        options = {"max_completion_tokens": EXPLAIN_REPLY_TOKENS}
-        if "gpt-oss" in settings.groq_model:
-            # Thinking counts towards the reply, and this task needs little of it.
-            options["reasoning_effort"] = "low"
         _ensure_llm()
+        options = {"max_completion_tokens": EXPLAIN_REPLY_TOKENS, **brief_thinking()}
         stream = await Settings.llm.astream_chat(
             [
                 ChatMessage(role="system", content=EXPLAIN_PROMPT),

@@ -41,7 +41,7 @@ from app.models.schemas import (
     SummarizeRequest,
     SummaryResponse,
 )
-from app.services import cloudflare, groq_budget
+from app.services import cloudflare, groq_budget, local_model
 from app.services.limits import LimitReached, network
 from app.services.quiz_service import QuizError
 from app.services.spaces import Space, Spaces, is_key, new_key
@@ -59,7 +59,11 @@ logger = logging.getLogger("inkling")
 async def lifespan(_: FastAPI):
     settings.upload_dir.mkdir(parents=True, exist_ok=True)
     settings.chroma_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Inkling starting | model=%s | chroma=%s", settings.groq_model, settings.chroma_dir)
+    logger.info(
+        "Inkling starting | model=%s | chroma=%s",
+        settings.local_model_url or settings.groq_model,
+        settings.chroma_dir,
+    )
 
     # Warm the embedding and reranking models at startup so the first user
     # request doesn't pay the model-load cost (several seconds on a cold container).
@@ -172,7 +176,14 @@ def _address(request: Request) -> str:
 
 
 async def _use_model(space: Space, http: Request, requests: int = 1) -> None:
-    """Count requests to Groq towards the visitor's limit, before sending them."""
+    """Check that the model can be used, and count the requests towards a visitor's limit."""
+    if settings.local_model_url:
+        try:
+            await asyncio.to_thread(local_model.connect)
+        except local_model.ServerError as e:
+            logger.warning("%s", e)
+            detail = "The model isn't running right now." if settings.separate_spaces else str(e)
+            raise HTTPException(status_code=503, detail=detail)
     if space.name:
         groq_budget.check(requests)
         await asyncio.to_thread(
@@ -460,6 +471,8 @@ def _rate_limit_detail(exc: Exception) -> str | None:
     """Return a readable message if this is a provider rate-limit error."""
     if isinstance(exc, LimitReached):
         return str(exc)
+    if settings.local_model_url:
+        return None
     text = str(exc)
     if "rate_limit_exceeded" not in text and "429" not in text:
         return None
@@ -482,10 +495,9 @@ async def stream_query(space: CurrentSpace, http: Request, request: QueryRequest
     _require_documents(space, request.documents)
 
     session_id = _resolve_session(request.session_id)
-    if space.name:
-        # A follow-up is first rewritten to make sense on its own, which is a request too.
-        follow_up = await asyncio.to_thread(space.history.get_messages, session_id)
-        await _use_model(space, http, 2 if follow_up else 1)
+    # A follow-up is first rewritten to make sense on its own, which is a request too.
+    follow_up = space.name and await asyncio.to_thread(space.history.get_messages, session_id)
+    await _use_model(space, http, 2 if follow_up else 1)
 
     async def event_generator() -> AsyncGenerator[str, None]:
         try:
@@ -653,7 +665,7 @@ async def get_status(space: SpaceOrNone, request: Request, response: Response):
         status="online",
         message="Inkling RAG API is running",
         details={
-            "model": settings.groq_model,
+            "model": local_model.name() if settings.local_model_url else settings.groq_model,
             "has_documents": space is not None and space.rag.has_documents(),
             "web_version": settings.web_version,
             "max_file_mb": settings.max_file_size // (1024 * 1024),

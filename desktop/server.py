@@ -98,14 +98,17 @@ def _read_settings():
         from app.config import settings
     except ValidationError as error:
         names = [str(part).upper() for problem in error.errors() for part in problem["loc"]]
-        if "GROQ_API_KEY" not in names:
+        if names:
             raise StartError(f"Check these lines in the file called .env: {', '.join(names)}.")
         key = ""
     else:
         key = settings.groq_api_key
+        if settings.local_model_url:
+            return settings
     if key in ("", "your_groq_api_key_here"):
         raise StartError(
             "Inkling needs your Groq key. Open the file called .env in Inkling's folder with "
-            "Notepad, put the key after GROQ_API_KEY=, save it, and open Inkling again."
+            "Notepad, put the key after GROQ_API_KEY=, save it, and open Inkling again. To use your own "
+            "model instead, put its address after LOCAL_MODEL_URL=."
         )
     return settings
