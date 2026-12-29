@@ -1,5 +1,7 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
+
+from pydantic import model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -9,6 +11,12 @@ class Settings(BaseSettings):
 
     host: str = "0.0.0.0"
     port: int = 7860
+
+    # The simple version for a small free server. The search models run on Cloudflare, scans
+    # can't be read, and each browser has its own space, which lasts until the server sleeps.
+    web_version: bool = False
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
 
     # For a server that other people can open: each browser gets its own documents,
     # chats, notes and flashcards. Off, there is one space for everyone.
@@ -48,6 +56,17 @@ class Settings(BaseSettings):
     # Kept low so a summarize request fits inside Groq's free-tier
     # token-per-minute budget; raise it on a paid tier.
     summarize_top_k: int = 10
+
+    @model_validator(mode="after")
+    def _web_version(self) -> "Settings":
+        if self.web_version:
+            self.separate_spaces = True
+            self.rerank_enabled = False
+            if not (self.cloudflare_account_id and self.cloudflare_api_token):
+                raise ValueError(
+                    "WEB_VERSION needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN"
+                )
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

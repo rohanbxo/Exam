@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { DragEvent, FormEvent } from 'react'
 import { deleteDocument, resetDocuments, scrapeAndIndex, uploadFile } from '../api/client.ts'
-import type { VisitorLimits } from '../api/types.ts'
+import type { StatusDetails } from '../api/types.ts'
 import { makeId, useSession } from '../context/SessionContext.tsx'
 import { useViewer } from '../context/ViewerContext.tsx'
 import Book, { tint } from './shared/Book.tsx'
@@ -11,21 +11,26 @@ interface Upload {
   id: string
   file: File
   error?: string
+  /** Shown once a document has been added, if part of it couldn't be read. */
+  note?: string
 }
 
-const ACCEPTED = '.pdf,.docx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp'
+const TYPED = '.pdf,.docx,.pptx,.txt,.md'
+const PHOTOS = '.png,.jpg,.jpeg,.webp'
 const CONCURRENCY = 2
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong')
 
 interface DocumentsViewProps {
   documents: string[]
-  limits?: VisitorLimits | null
+  status: StatusDetails | null
   onChange: () => Promise<void>
 }
 
-export default function DocumentsView({ documents, limits, onChange }: DocumentsViewProps) {
+export default function DocumentsView({ documents, status, onChange }: DocumentsViewProps) {
   const { sessionId } = useSession()
+  const limits = status?.visitor_limits
+  const web = status?.web_version
   const openDocument = useViewer()
   const [uploads, setUploads] = useState<Upload[]>([])
   const [dragging, setDragging] = useState(false)
@@ -42,9 +47,15 @@ export default function DocumentsView({ documents, limits, onChange }: Documents
   async function upload({ id, file }: Upload) {
     setUploadError(id)
     try {
-      await uploadFile(file)
+      const { details } = await uploadFile(file)
       await onChange()
-      dismiss(id)
+      const skipped = details.skipped_pages
+      if (skipped) {
+        const pages = skipped === 1 ? '1 scanned page was' : `${skipped} scanned pages were`
+        setUploads((prev) => prev.map((u) => (u.id === id ? { ...u, note: `Added, but ${pages} left out` } : u)))
+      } else {
+        dismiss(id)
+      }
     } catch (err) {
       setUploadError(id, errorText(err))
     }
@@ -110,14 +121,18 @@ export default function DocumentsView({ documents, limits, onChange }: Documents
         >
           <Papers />
           <h1>Drop your notes here</h1>
-          <p>PDF, Word, PowerPoint, text or photos of your notes, up to 20 MB each</p>
+          <p>
+            {web ? 'PDF, Word, PowerPoint or text' : 'PDF, Word, PowerPoint, text or photos of your notes'}, up to{' '}
+            {status?.max_file_mb ?? 20} MB each
+          </p>
+          {web && <p>This simple version can’t read scans or photos.</p>}
           <button type="button" className="button" onClick={() => fileInput.current?.click()}>
             Choose files
           </button>
           <input
             ref={fileInput}
             type="file"
-            accept={ACCEPTED}
+            accept={web ? TYPED : `${TYPED},${PHOTOS}`}
             multiple
             hidden
             onChange={(e) => {
@@ -161,25 +176,27 @@ export default function DocumentsView({ documents, limits, onChange }: Documents
         </div>
         {limits && (
           <p className="quiet">
-            Other visitors can’t see these. Only this browser can open them, so clearing its cookies loses
-            them for good. You can keep {limits.documents} documents, and they’re removed after{' '}
-            {limits.unused_days} days without a visit.
+            {web
+              ? `Other visitors can’t see these. Inkling forgets them, and your chats, once nobody has used it for about 15 minutes. You can add ${limits.documents} documents. Cloudflare and Groq process their text, so don’t add anything private.`
+              : `Other visitors can’t see these. Only this browser can open them, so clearing its cookies loses them for good. You can keep ${limits.documents} documents, and they’re removed after ${limits.unused_days} days without a visit.`}
           </p>
         )}
         {documents.length + uploads.length === 0 && <p className="quiet">Nothing here yet.</p>}
         <ul aria-live="polite">
           {uploads.map((item) => (
-            <li key={item.id} className={item.error ? undefined : 'loading'}>
+            <li key={item.id} className={item.error || item.note ? undefined : 'loading'}>
               <Book name={item.file.name} className="" />
               <span>
                 {item.file.name}
-                <small className={item.error ? 'error' : 'quiet'}>{item.error ?? 'Reading and indexing…'}</small>
+                <small className={item.error ? 'error' : 'quiet'}>{item.error ?? item.note ?? 'Reading and indexing…'}</small>
               </span>
-              {item.error && (
+              {(item.error || item.note) && (
                 <>
-                  <button type="button" className="link" onClick={() => upload(item)}>
-                    Retry
-                  </button>
+                  {item.error && (
+                    <button type="button" className="link" onClick={() => upload(item)}>
+                      Retry
+                    </button>
+                  )}
                   <button type="button" className="link" onClick={() => dismiss(item.id)}>
                     Dismiss
                   </button>

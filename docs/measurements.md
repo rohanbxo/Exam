@@ -38,6 +38,23 @@ python -m evals.retrieval_eval scifact
 python -m evals.retrieval_eval squad --latency
 ```
 
+### The web version
+
+The [web version](web-version.md) searches by meaning and by keyword but doesn't rerank, which is
+the "+ BM25 hybrid" row above. It finds a correct chunk for 91.4% of the SQuAD questions,
+against 93.4% for the full version. The best chunk is first less often: 65.4% against 74.4%.
+
+The reranker that Cloudflare offers, `bge-reranker-base`, was tried and left out because it made
+results worse. On 313 of the SQuAD questions, reordering the same 20 chunks:
+
+| Reranker | Hit@1 | Hit@4 | MRR@10 |
+|---|---|---|---|
+| None (web version) | 66.5% | 92.0% | 0.783 |
+| MiniLM (full version) | 72.5% | 93.0% | 0.820 |
+| `bge-reranker-base` | 56.2% | 84.0% | 0.697 |
+
+These were measured with the same open models running locally, not on Cloudflare.
+
 ### Speed
 
 Reranking is the slow step. On a 4-core CPU, finding the passages took a median of about

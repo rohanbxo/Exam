@@ -6,6 +6,7 @@ from typing import AsyncGenerator, List, Optional, Sequence
 from threading import Lock
 
 import chromadb
+import httpx
 from chromadb.api import ClientAPI
 from llama_index.core import Document, Settings, StorageContext, VectorStoreIndex
 from llama_index.core.chat_engine import CondensePlusContextChatEngine
@@ -15,12 +16,13 @@ from llama_index.core.query_engine import RetrieverQueryEngine
 from llama_index.core.schema import BaseNode, NodeWithScore
 from llama_index.core.vector_stores import FilterOperator, MetadataFilter, MetadataFilters
 from llama_index.core.vector_stores.utils import metadata_dict_to_node
-from llama_index.embeddings.huggingface import HuggingFaceEmbedding
 from llama_index.llms.groq import Groq
 from llama_index.vector_stores.chroma import ChromaVectorStore
 
 from app.config import settings
 from app.models.schemas import SourceInfo
+from app.services import groq_budget
+from app.services.cloudflare import Cloudflare, CloudflareEmbedding
 from app.services.retrieval import BM25Index, CrossEncoderReranker, HybridRetriever
 from app.utils.document_processor import Page
 
@@ -36,13 +38,24 @@ def _ensure_llm() -> None:
         if _llm_initialized:
             return
         os.environ["GROQ_API_KEY"] = settings.groq_api_key
-        Settings.llm = Groq(model=settings.groq_model, api_key=settings.groq_api_key)
-        Settings.embed_model = HuggingFaceEmbedding(model_name=settings.embed_model)
+        options = {}
+        if settings.separate_spaces:
+            options["async_http_client"] = httpx.AsyncClient(
+                follow_redirects=True, event_hooks={"response": [groq_budget.note_reply]}
+            )
+        Settings.llm = Groq(model=settings.groq_model, api_key=settings.groq_api_key, **options)
         Settings.node_parser = SentenceSplitter(
             chunk_size=settings.chunk_size, chunk_overlap=settings.chunk_overlap
         )
-        if settings.rerank_enabled:
-            _reranker = CrossEncoderReranker(settings.rerank_model)
+        if settings.web_version:
+            Settings.embed_model = CloudflareEmbedding(Cloudflare())
+        else:
+            # Imported here because the web version is installed without it.
+            from llama_index.embeddings.huggingface import HuggingFaceEmbedding
+
+            Settings.embed_model = HuggingFaceEmbedding(model_name=settings.embed_model)
+            if settings.rerank_enabled:
+                _reranker = CrossEncoderReranker(settings.rerank_model)
         _llm_initialized = True
 
 
@@ -57,7 +70,8 @@ def to_source(node: BaseNode, score: Optional[float] = None) -> SourceInfo:
 
 
 def _to_sources(nodes: List[NodeWithScore]) -> List[SourceInfo]:
-    return [to_source(item.node, item.score) for item in nodes]
+    # Without the reranker, a score only says where a passage ranked, not how relevant it is.
+    return [to_source(item.node, item.score if settings.rerank_enabled else None) for item in nodes]
 
 
 # Earlier messages of a chat given to the model with each question. Kept short

@@ -29,6 +29,9 @@ ALLOWED_EXTENSIONS = {".pdf", ".docx", ".pptx", ".txt", ".md"} | IMAGE_EXTENSION
 FEW_CHARACTERS = 100
 # Word and PowerPoint files are compressed. A small one can unpack to fill the memory.
 MAX_UNPACKED_BYTES = 300 * 1024 * 1024
+# On a small server the text parts matter most, as they take many times their size to read.
+MAX_UNPACKED_BYTES_WEB = 30 * 1024 * 1024
+MAX_UNPACKED_XML_WEB = 5 * 1024 * 1024
 
 # For a whole web page. The timeout in the settings is for each step.
 SCRAPE_SECONDS = 60
@@ -55,28 +58,41 @@ class Page:
     text: str
     number: Optional[int] = None
     scanned: bool = False
+    # Has pictures that may contain text, but the web version can't read them.
+    unread: bool = False
 
 
 class DocumentProcessor:
     @staticmethod
     def validate_file_type(filename: str) -> bool:
-        return Path(filename).suffix.lower() in ALLOWED_EXTENSIONS
+        return Path(filename).suffix.lower() in DocumentProcessor.allowed_extensions()
+
+    @staticmethod
+    def allowed_extensions() -> set[str]:
+        return ALLOWED_EXTENSIONS - IMAGE_EXTENSIONS if settings.web_version else ALLOWED_EXTENSIONS
 
     @staticmethod
     async def extract_pages(file_path: Path) -> List[Page]:
-        """The file's pages that have text on them, cleaned up."""
+        """The file's pages that have text on them, cleaned up, and any that are `unread`."""
         pages = await asyncio.to_thread(DocumentProcessor._extract, file_path)
         for page in pages:
             page.text = DocumentProcessor.clean_text(page.text)
-        return [page for page in pages if page.text]
+        return [page for page in pages if page.text or page.unread]
 
     @staticmethod
     def _extract(file_path: Path) -> List[Page]:
         suffix = file_path.suffix.lower()
         if suffix in {".docx", ".pptx"}:
             with zipfile.ZipFile(file_path) as archive:
-                if sum(part.file_size for part in archive.infolist()) > MAX_UNPACKED_BYTES:
-                    raise TooMuchError("This file is too large once it is unpacked.")
+                parts = archive.infolist()
+            size = sum(part.file_size for part in parts)
+            xml = sum(part.file_size for part in parts if part.filename.endswith((".xml", ".rels")))
+            if settings.web_version:
+                too_large = size > MAX_UNPACKED_BYTES_WEB or xml > MAX_UNPACKED_XML_WEB
+            else:
+                too_large = size > MAX_UNPACKED_BYTES
+            if too_large:
+                raise TooMuchError("This file is too large once it is unpacked.")
         if suffix == ".pdf":
             return DocumentProcessor._extract_pdf(file_path)
         if suffix == ".pptx":
@@ -99,6 +115,10 @@ class DocumentProcessor:
                 for page in pages
                 if len(page.text.strip()) < FEW_CHARACTERS and _has_pictures(doc[page.number - 1])
             ]
+            if settings.web_version:
+                for page in scans:
+                    page.unread = True
+                return pages
             _check_scan_limit(len(scans))
             for page in scans:
                 text = read_image(_render(doc[page.number - 1]))
@@ -121,6 +141,10 @@ class DocumentProcessor:
             pictures = [blob for blob in map(_picture_bytes, shapes) if blob]
             if pictures and len(page.text) < FEW_CHARACTERS:
                 scans.append((page, pictures))
+        if settings.web_version:
+            for page, _ in scans:
+                page.unread = True
+            return pages
         _check_scan_limit(sum(len(pictures) for _, pictures in scans))
         for page, pictures in scans:
             images = filter(None, map(_open_picture, pictures))
