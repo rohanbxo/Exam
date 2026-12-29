@@ -26,6 +26,7 @@ wheels/
 # Environment
 .env
 .venv
+.venv-old-*/
 
 # IDE
 .vscode/
@@ -40,6 +41,7 @@ uploads/*
 
 # Vector store / caches
 chroma_store/
+chroma_store-backup/
 .cache/
 
 # OS

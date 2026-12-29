@@ -33,6 +33,14 @@ def step(text: str) -> None:
     print(f"\n{text}", flush=True)
 
 
+def back_up() -> None:
+    """Copy the search index, which also holds the chats, notes and flashcards."""
+    store, copy = ROOT / "chroma_store", ROOT / "chroma_store-backup"
+    if store.exists() and not copy.exists():
+        step(f"Copying your notes, chats, flashcards and search index to {copy.name}")
+        shutil.copytree(store, copy)
+
+
 def build_page() -> None:
     npm = shutil.which("npm")
     if npm is None:
@@ -61,6 +69,8 @@ def make_shortcuts() -> None:
 def main() -> None:
     if any(is_taken(port) for port in PORTS):
         sys.exit("Inkling is running. Close it, and any terminals it runs in, then try again.")
+    if "--back-up" in sys.argv:
+        back_up()
     step("1 of 3: Installing what Inkling needs")
     requirements = str(ROOT / "desktop" / "requirements.txt")
     subprocess.run(
