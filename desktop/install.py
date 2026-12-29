@@ -7,10 +7,11 @@ import sys
 from pathlib import Path
 
 from desktop import ROOT
-from desktop.server import is_taken
+from desktop.server import fetch, is_inkling
 
-# The server, and the page's own server for working on the code.
-PORTS = (7860, 5173)
+SERVER_PORT = 7860
+# Used by "npm run dev", for working on the code. Other projects use it too.
+PAGE_PORT = 5173
 
 # Folders are asked for by name, because OneDrive can move the desktop.
 MAKE_SHORTCUTS = """
@@ -27,6 +28,16 @@ foreach ($place in 'Desktop', 'Programs') {
     $shortcut.Save()
 }
 """
+
+
+def what_is_running() -> str | None:
+    """The part of Inkling that is still open, whose files can't be replaced."""
+    if is_inkling(SERVER_PORT):
+        return "Inkling is still open"
+    # By name, because this server may only answer on the newer kind of address, ::1.
+    if b"<title>Inkling</title>" in fetch(f"http://localhost:{PAGE_PORT}/"):
+        return f"Inkling's page is still running from a terminal (npm run dev, port {PAGE_PORT})"
+    return None
 
 
 def step(text: str) -> None:
@@ -67,8 +78,9 @@ def make_shortcuts() -> None:
 
 
 def main() -> None:
-    if any(is_taken(port) for port in PORTS):
-        sys.exit("Inkling is running. Close it, and any terminals it runs in, then try again.")
+    running = what_is_running()
+    if running:
+        sys.exit(f"{running}. Close it, then run install.cmd again.")
     if "--back-up" in sys.argv:
         back_up()
     step("1 of 3: Installing what Inkling needs")

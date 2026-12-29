@@ -160,3 +160,15 @@ def test_an_earlier_backup_is_never_replaced(tmp_path, monkeypatch):
     (store / "history.db").write_text("second")
     install.back_up()
     assert (tmp_path / "chroma_store-backup" / "history.db").read_text() == "first"
+
+
+def test_only_inkling_stops_the_installer(program, monkeypatch):
+    from desktop import install
+
+    monkeypatch.setattr(install, "SERVER_PORT", program.server_port)
+    monkeypatch.setattr(install, "PAGE_PORT", program.server_port)
+    assert install.what_is_running() is None
+    program.reply = (install.ROOT / "frontend" / "index.html").read_bytes()
+    assert "npm run dev" in install.what_is_running()
+    program.reply = json.dumps({"message": STATUS_MESSAGE}).encode()
+    assert "still open" in install.what_is_running()

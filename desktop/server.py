@@ -5,6 +5,7 @@ import logging
 import socket
 import threading
 import urllib.request
+from http.client import HTTPException
 
 # Only this computer can reach it, unlike HOST in .env.
 HOST = "127.0.0.1"
@@ -29,13 +30,21 @@ def is_taken(port: int) -> bool:
         return False
 
 
-def is_inkling(port: int) -> bool:
+def fetch(address: str) -> bytes:
+    """What a server on this computer answers, or nothing if it doesn't."""
     # Without the empty handler, a proxy set up on this computer would be asked instead.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
-        with opener.open(f"http://{HOST}:{port}/status", timeout=5) as reply:
-            return json.load(reply).get("message") == STATUS_MESSAGE
-    except (OSError, ValueError, AttributeError):
+        with opener.open(address, timeout=5) as reply:
+            return reply.read()
+    except (OSError, HTTPException):
+        return b""
+
+
+def is_inkling(port: int) -> bool:
+    try:
+        return json.loads(fetch(f"http://{HOST}:{port}/status")).get("message") == STATUS_MESSAGE
+    except (ValueError, AttributeError):
         return False
 
 
