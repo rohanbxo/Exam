@@ -1,17 +1,18 @@
 # Python
-__pycache__/
-*.py[cod]
-.venv/
-venv/
+**/__pycache__/
+**/*.py[cod]
+*venv*/
 
-# Frontend (built inside the image by the frontend-build stage)
+# Built inside the image
 frontend/node_modules/
 frontend/dist/
+static/
 
-# Local data / env
+# Your keys and documents, which must never be copied into an image
 .env
 uploads/*
-chroma_store/
+chroma_store*/
+
 .git/
 .gitignore
 
