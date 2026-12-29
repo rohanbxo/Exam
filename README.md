@@ -4,14 +4,17 @@ Study from your own notes. Ask a question and get an answer with the exact page 
 then test yourself with quizzes and flashcards made from the same notes.
 
 Add PDFs, Word and PowerPoint files, photos of handwritten notes, text files or web pages.
-Inkling is an app for your computer, and uses a language model on [Groq](https://groq.com/),
-which has a free tier, or [your own model](#use-your-own-model).
+Answers come from a language model on [Groq](https://groq.com/), which has a free tier, or from
+[your own model](#use-your-own-model).
 
-![A question with its answer, and the passages it used in the margin](docs/images/ask.png)
+**[Try it in your browser](https://inkling-0uro.onrender.com)**, or
+[install the desktop app](#install-the-desktop-app) for the full version.
+
+![A question answered with a diagram, and the passages it used in the margin](docs/images/ask.png)
 
 | Open the source, and have a passage explained | Take a quiz | Go over flashcards |
 |---|---|---|
-| ![A PDF open at the cited page, with an explanation of the selected sentence in the margin](docs/images/viewer.png) | ![A marked quiz showing the right answer and the page it came from](docs/images/quiz.png) | ![A flashcard turned over, with buttons that say when it comes back](docs/images/flashcards.png) |
+| ![A PDF open at the cited page, with an explanation of the selected sentence and the reader's own notes in the margin](docs/images/viewer.png) | ![A marked quiz showing the right answer and the page it came from](docs/images/quiz.png) | ![A flashcard turned over, with buttons that say when it comes back](docs/images/flashcards.png) |
 
 <sub>The notes, answers and questions in these pictures are examples.</sub>
 
@@ -39,10 +42,24 @@ which has a free tier, or [your own model](#use-your-own-model).
 - **Only the documents you choose.** Tick which ones a question, quiz or summary should use.
 - **Past chats.** Chats are saved, so you can reopen, clear or delete them.
 
+## Two versions
+
+| | Desktop app | [Web version](https://inkling-0uro.onrender.com) |
+|---|---|---|
+| To start | Install it, with your own Groq key or model | Open the link |
+| Scans and photos | Yes | No, typed text only |
+| Documents and chats | Kept on your computer | Forgotten after about 15 minutes without visitors |
+| Largest file | 20 MB | 10 MB |
+| Limit | Groq's 100 requests a day, or none with your own model | 10 requests a day for each visitor, 70 for everyone |
+
+The web version runs on a free server, so the first visit after a quiet spell takes about a minute
+to load. Cloudflare and Groq process what you add there, so don't use it for anything private.
+You can also [put your own copy online](docs/web-version.md).
+
 ## Install the desktop app
 
 This is the full version, in a window of its own. You need Windows, Python 3.12, Node.js 22 and
-a free [Groq API key](https://console.groq.com/keys).
+a free [Groq API key](https://console.groq.com/keys) or [your own model](#use-your-own-model).
 
 1. Get the code:
 
@@ -152,18 +169,15 @@ Create `.env` as above. This builds the page for you and serves the app on
 docker compose up --build
 ```
 
-## Two versions
-
-Everything above is the full version. There is also a simple web version, which fits on a free
-server so that other people can try Inkling. It can't read scans, and it forgets documents when
-nobody is using it. [How to put it online](docs/web-version.md).
-
 ## Good to know
 
-- **Keep it to yourself.** Only your computer can open the desktop app. The browser version has
-  no accounts, so anyone who can open it sees every document and chat. To share it, set `SEPARATE_SPACES=true`: each browser then gets its
-  own documents, chats, notes and flashcards. Visitors share your Groq key, so they have daily
-  limits, which you can change in the settings below.
+These are about the full version, on your own computer.
+
+- **Who can open it.** Only your computer can open the desktop app. With Docker, other devices
+  on your network can too, and there are no accounts, so they see every document and chat. To
+  share it, set `SEPARATE_SPACES=true`: each browser then gets its own documents, chats, notes
+  and flashcards. Visitors share your Groq key, so they have daily limits, which you can change
+  in the settings below.
 - **What leaves your computer.** Your documents stay in `uploads/` and `chroma_store/`. Your
   questions, and the passages needed to answer them, go to Groq. With your own model, they go
   only to your model server.
@@ -197,12 +211,12 @@ and [PDF.js](https://mozilla.github.io/pdf.js/).
 
 ## Settings
 
-Set these in `.env`. Only the key is required, unless you use your own model, and [`.env.example`](.env.example) lists the
-rest.
+Set these in `.env`. Only the key is required, unless you use your own model.
+[`.env.example`](.env.example) lists the rest.
 
 | Setting | Default | What it changes |
 |---|---|---|
-| `GROQ_API_KEY` | *(required)* | Your Groq key |
+| `GROQ_API_KEY` | *(required)* | Your Groq key. Not needed with your own model |
 | `GROQ_MODEL` | `openai/gpt-oss-120b` | The model that writes answers. Quizzes need one with [strict structured outputs](https://console.groq.com/docs/structured-outputs) |
 | `LOCAL_MODEL_URL` | *(empty)* | The address of [your own model](#use-your-own-model), used instead of Groq. The web version ignores it |
 | `LOCAL_MODEL` | *(empty)* | Which model to use, if your server has several. Empty takes the first |
@@ -222,6 +236,15 @@ rest.
 Run the server with `--reload`, and in a second terminal run `npm run dev` inside `frontend/`.
 That page is on <http://localhost:5173> and updates as you edit. The server lists its API at
 <http://localhost:7860/docs>.
+
+| Folder | What's in it |
+|---|---|
+| `app/` | The server: reading documents, search, answers, quizzes and flashcards |
+| `frontend/` | The page, in React and TypeScript. It has [its own README](frontend/README.md) |
+| `desktop/` | The Windows app's window and installer, which `install.cmd` starts |
+| `web/` | What the web version is built from. `render.yaml` puts it online |
+| `evals/` | The search measurements |
+| `tests/` | The tests |
 
 To run the tests, which need no network and accept any value as the key:
 

@@ -2,6 +2,7 @@
 
 Inkling comes in two versions, made from the same code. The full one runs on your computer. The
 web version is a lighter one that fits on a free server, so other people can try it.
+This project's own copy is at <https://inkling-0uro.onrender.com>.
 
 | | Full version | Web version |
 |---|---|---|
